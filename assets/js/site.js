@@ -174,8 +174,8 @@
       : '<div class="follow"><p style="margin:0 0 14px">Photos and reels from school life.</p>' + (ig ? '<a class="btn" style="background:#C13584" href="' + esc(ig) + '" target="_blank" rel="noopener">Open our Instagram</a>' : 'Instagram page coming soon.') + '</div>';
     // pop-up poster
     var lb = d.lightbox || [];
-    var seen = false; try { seen = !!sessionStorage.getItem('ccds_lb_seen'); } catch (e) {}
-    if (lb.length && !seen) popup(lb);
+    var seen = false; try { seen = s.popupShow !== 'every' && !!sessionStorage.getItem('ccds_lb_seen'); } catch (e) {}
+    if (lb.length && !seen && !document.querySelector('.popup')) setTimeout(function () { if (!document.querySelector('.popup')) popup(lb); }, (s.popupDelay === undefined ? 1 : +s.popupDelay || 0) * 1000);
   };
 
   function popup(list) {
