@@ -318,9 +318,10 @@
     $('#admStatus').innerHTML = a.open ? '<span class="chip" style="background:#E8F6EE;color:#17643A">Registration open</span>' : '<span class="chip" style="background:#F1ECEC;color:#5A4A4A">Registration closed</span>';
     $('#admNotice').textContent = a.noticeText || 'The admission notice will be published here.';
     $('#admNoticePdf').innerHTML = a.noticeFile ? '<a href="' + esc(a.noticeFile) + '" target="_blank" rel="noopener" style="font-weight:700">Open notice PDF →</a>' : '';
-    var pb = $('#prospectus'); if (a.prospectus) { pb.href = a.prospectus; pb.target = '_blank'; pb.textContent = 'Download Prospectus (PDF)'; } else { pb.removeAttribute('href'); pb.textContent = 'Prospectus coming soon'; pb.style.opacity = '.6'; }
+    var pb = $('#prospectus'); pb.style.opacity = ''; if (a.prospectus) { pb.href = a.prospectus; pb.target = '_blank'; pb.textContent = 'Download Prospectus (PDF)'; } else { pb.removeAttribute('href'); pb.textContent = 'Prospectus coming soon'; pb.style.opacity = '.6'; }
     var rb = $('#register');
-    if (a.open && a.formUrl) { rb.href = a.formUrl; rb.target = '_blank'; rb.rel = 'noopener'; $('#regNote').textContent = 'The online admission form opens in a new tab.'; }
+    rb.style.opacity = '';
+    if (a.open && a.formUrl) { rb.href = a.formUrl; rb.target = '_blank'; rb.rel = 'noopener'; rb.textContent = 'Start Registration'; $('#regNote').textContent = 'The online admission form opens in a new tab.'; }
     else { rb.removeAttribute('href'); rb.style.opacity = '.6'; rb.textContent = 'Registration closed'; $('#regNote').textContent = 'Registration for the new session will open here. Please check the notice above.'; }
   };
 
