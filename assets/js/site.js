@@ -321,8 +321,21 @@
     var pb = $('#prospectus'); pb.style.opacity = ''; if (a.prospectus) { pb.href = a.prospectus; pb.target = '_blank'; pb.textContent = 'Download Prospectus (PDF)'; } else { pb.removeAttribute('href'); pb.textContent = 'Prospectus coming soon'; pb.style.opacity = '.6'; }
     var rb = $('#register');
     rb.style.opacity = '';
-    if (a.open && a.formUrl) { rb.href = a.formUrl; rb.target = '_blank'; rb.rel = 'noopener'; rb.textContent = 'Start Registration'; $('#regNote').textContent = 'The online admission form opens in a new tab.'; }
+    if (a.open && a.formUrl) { rb.href = 'apply.html' + (level === 'STD. XI' ? '?l=xi' : ''); rb.removeAttribute('target'); rb.textContent = 'Start Registration'; $('#regNote').textContent = 'The online admission form opens on our website.'; }
     else { rb.removeAttribute('href'); rb.style.opacity = '.6'; rb.textContent = 'Registration closed'; $('#regNote').textContent = 'Registration for the new session will open here. Please check the notice above.'; }
+  };
+
+  PAGES.apply = function () {
+    var xi = /[?&]l=xi/.test(location.search), level = xi ? 'STD. XI' : 'Nursery to STD. IX';
+    var a = ((DATA && DATA.admissions) || []).find(function (x) { return x.level === level; }) || {};
+    $('#apTitle').textContent = 'Online Admission — ' + (xi ? 'STD. XI' : 'Nursery to STD. IX');
+    var box = $('#apBox'), nw = $('#apNew');
+    if (!DATA) return;
+    if (!(a.open && a.formUrl)) { box.innerHTML = '<p style="padding:40px;text-align:center;color:#6B5A5A">Registration is closed at the moment. Please see the <a href="' + (xi ? 'admissions-xi.html' : 'admissions-nursery-ix.html') + '">admission notice</a>.</p>'; nw.parentNode.style.display = 'none'; return; }
+    nw.href = a.formUrl;
+    var cur = box.querySelector('iframe');
+    if (cur && cur.dataset.src === a.formUrl) return;
+    box.innerHTML = '<iframe title="Online admission form" data-src="' + esc(a.formUrl) + '" src="' + esc(a.formUrl) + '" style="display:block;width:100%;height:calc(100vh - 120px);min-height:640px;border:0" allow="clipboard-write; payment" allowfullscreen></iframe>';
   };
 
   PAGES.careers = function () {
