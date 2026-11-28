@@ -167,14 +167,15 @@
     calendar();
     // social
     var fb = s.facebook, ig = s.instagram;
-    $('#fbBody').innerHTML = fb ? '<iframe title="School Facebook page" loading="lazy" height="420" src="https://www.facebook.com/plugins/page.php?href=' + encodeURIComponent(fb) + '&tabs=timeline&width=500&height=420&small_header=true&adapt_container_width=true&hide_cover=false"></iframe>' : '<div class="follow">Facebook page coming soon.</div>';
+    $('#fbBody').innerHTML = fb ? '<iframe title="School Facebook page" loading="lazy" height="420" src="https://www.facebook.com/plugins/page.php?href=' + encodeURIComponent(fb) + '&tabs=timeline&width=500&height=420&small_header=true&adapt_container_width=true&hide_cover=false"></iframe><p style="margin:10px 0 0;font-size:13px;color:#7a6a6a;text-align:center">Posts not showing? <a href="' + esc(fb) + '" target="_blank" rel="noopener">Open our Facebook page</a></p>' : '<div class="follow">Facebook page coming soon.</div>';
     $('#fbFollow').href = fb || '#'; $('#igFollow').href = ig || '#';
     var posts = (s.instagramPosts || []).map(function (u) { var m = String(u).match(/instagram\.com\/(p|reel)\/([\w-]+)/); return m ? 'https://www.instagram.com/' + m[1] + '/' + m[2] + '/embed' : null; }).filter(Boolean);
     $('#igBody').innerHTML = posts.length ? '<div class="igrow">' + posts.map(function (src) { return '<iframe title="Instagram post" loading="lazy" src="' + esc(src) + '" scrolling="no"></iframe>'; }).join('') + '</div>'
       : '<div class="follow"><p style="margin:0 0 14px">Photos and reels from school life.</p>' + (ig ? '<a class="btn" style="background:#C13584" href="' + esc(ig) + '" target="_blank" rel="noopener">Open our Instagram</a>' : 'Instagram page coming soon.') + '</div>';
     // pop-up poster
     var lb = d.lightbox || [];
-    if (lb.length && !sessionStorage.getItem('ccds_lb_seen')) popup(lb);
+    var seen = false; try { seen = !!sessionStorage.getItem('ccds_lb_seen'); } catch (e) {}
+    if (lb.length && !seen) popup(lb);
   };
 
   function popup(list) {
@@ -343,9 +344,23 @@
     };
   };
 
+  PAGES.principal = function () {
+    var s = settings(), el = $('#pPhoto');
+    if (el && s.principalPhoto) { el.textContent = ''; el.style.backgroundImage = "url('" + s.principalPhoto + "=w600')"; }
+  };
+
+  function mapSrc(m, s) {
+    m = String(m || '').trim();
+    var src = m.match(/src="([^"]+)"/); if (src) m = src[1];
+    if (m.indexOf('google.com/maps/embed') >= 0 || m.indexOf('output=embed') >= 0) return m;
+    var q = m.match(/[?&]q=([^&]+)/) || m.match(/\/place\/([^\/]+)/);
+    var where = q ? decodeURIComponent(q[1].replace(/\+/g, ' ')) : ((s.schoolName || 'Christ Church Diocesan School') + ', ' + (s.address || 'Khagaul, Patna'));
+    return 'https://maps.google.com/maps?q=' + encodeURIComponent(where) + '&z=16&output=embed';
+  }
+
   PAGES.contact = function () {
     var s = settings();
-    if (s.mapEmbed) $('#map').innerHTML = '<iframe title="School location on Google Maps" src="' + esc(s.mapEmbed) + '" loading="lazy" style="width:100%;height:100%;min-height:460px;border:0;border-radius:20px" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>';
+    $('#map').innerHTML = '<iframe title="School location on Google Maps" src="' + esc(mapSrc(s.mapEmbed, s)) + '" loading="lazy" style="width:100%;height:100%;min-height:460px;border:0;border-radius:20px" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>';
     var f = $('#qForm'), msg = $('#qMsg');
     f.onsubmit = function (e) {
       e.preventDefault(); var btn = $('button[type=submit]', f);
