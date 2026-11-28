@@ -73,7 +73,10 @@
   function menuDownloads(s) { return s.downloadCategories.map(function (c) { return [c, 'downloads.html?cat=' + encodeURIComponent(c)]; }); }
   function isCur(item) { return item[1] === here || (item[2] || []).some(function (x) { return x[1] && x[1].split('?')[0] === here; }); }
   function renderHeader() {
-    var s = settings(), menu = MENU.map(function (m) { return m[0] === 'Downloads' ? [m[0], null, menuDownloads(s)] : m; });
+    var s = settings(), pc = s.pageContent || {}, menu = MENU.map(function (m) {
+      if (m[0] === 'Downloads') return [m[0], null, menuDownloads(s)];
+      if (m[0] === 'Academics' && pc.link_cbse) return [m[0], null, m[2].map(function (x) { return x[0].indexOf('CBSE Website') === 0 ? [x[0], pc.link_cbse] : x; })];
+      return m; });
     var link = function (x) { var ext = x[1].indexOf('http') === 0; return '<a href="' + esc(x[1]) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + esc(x[0]) + '</a>'; };
     var soc = [['facebook', 'Facebook', ICON.fb], ['instagram', 'Instagram', ICON.ig], ['youtube', 'YouTube', ICON.yt]].filter(function (x) { return s[x[0]]; })
       .map(function (x) { return '<a href="' + esc(s[x[0]]) + '" target="_blank" rel="noopener" aria-label="' + x[1] + '">' + x[2] + '</a>'; }).join('');
@@ -81,13 +84,13 @@
     $('#site-header').innerHTML =
       '<div class="strip"><div class="wrap"><div class="l"><a href="' + tel(s.mobile) + '">' + ICON.mob + esc(s.mobile) + '</a><a class="hide-m" href="mailto:' + esc(s.email) + '">' + ICON.mail + esc(s.email) + '</a><span class="aff">CBSE Aff. No. ' + esc(s.affiliationNo) + '</span></div><div class="soc">' + soc + '</div></div></div>' +
       '<header class="hdr"><div class="wrap"><a href="index.html"><img class="logo" src="assets/img/logo.png" alt="CCDS Khagaul logo" width="84" height="84"></a><div style="min-width:0"><a href="index.html" style="color:inherit"><p class="sname">' + name + '</p></a><p class="aff-line">' + esc(s.affiliationLine) + '</p></div>' +
-      '<a class="btn cta" href="admissions-nursery-ix.html">Admissions Open</a><button class="burger" aria-label="Open menu" aria-expanded="false">' + ICON.menu + '</button></div></header>' +
+      (pc.hdr_btn_text === '-' ? '' : '<a class="btn cta" href="' + esc(pc.hdr_btn_link || 'admissions-nursery-ix.html') + '">' + esc(pc.hdr_btn_text || 'Admissions Open') + '</a>') + '<button class="burger" aria-label="Open menu" aria-expanded="false">' + ICON.menu + '</button></div></header>' +
       '<nav class="nav" aria-label="Main"><div class="full">' + menu.map(function (m) {
         return '<div class="ni' + (isCur(m) ? ' cur' : '') + '">' + (m[2] ? '<a href="' + esc(m[2][0] ? m[2][0][1] : '#') + '">' + esc(m[0]) + ' ▾</a><div class="dd">' + m[2].map(link).join('') + '</div>' : link(m)) + '</div>';
       }).join('') + '</div><div class="mini"><span>Menu</span><button class="allp" aria-expanded="false">' + ICON.menu + '<span>All pages</span></button></div></nav>' +
       '<div class="panel" id="panel"><div class="grid">' + menu.map(function (m) {
         return '<div class="g">' + (m[1] ? link(m) : '<a href="' + esc(m[2][0] ? m[2][0][1] : '#') + '">' + esc(m[0]) + '</a>') + (m[2] ? '<div class="s">' + m[2].map(link).join('') + '</div>' : '') + '</div>';
-      }).join('') + '<div class="g"><a href="' + esc(DASHBOARD) + '">Staff login</a></div></div></div>';
+      }).join('') + '</div></div>';
     var panel = $('#panel'), toggle = function (btn) { var open = panel.classList.toggle('open'); btn.setAttribute('aria-expanded', open); };
     $('.burger').onclick = function () { toggle(this); };
     $('.allp').onclick = function () { toggle(this); this.querySelector('span').textContent = panel.classList.contains('open') ? 'Close' : 'All pages'; };
@@ -100,9 +103,9 @@
       '<div class="c1"><div class="brand"><img src="assets/img/logo.png" alt="" width="60" height="60" loading="lazy"><p class="sname"><span>CHRIST CHURCH DIOCESAN SCHOOL,</span><br>KHAGAUL</p></div><p style="font-size:14px;margin:14px 0 0">' + esc(s.affiliationLine) + '.</p><div class="soc">' + soc + '</div></div>' +
       '<div class="c2"><h4>Quick Links</h4><div class="links"><a href="cbse-mandatory.html">CBSE Mandatory Disclosure</a><a href="transfer-certificate.html">Transfer Certificate</a><a href="notices.html">Notice &amp; Circulars</a><a href="careers.html">Careers</a></div></div>' +
       '<div class="c3"><h4>Contact Us</h4><div>' + esc(s.address) + '</div><a href="' + tel(s.phone) + '">Tel: ' + esc(s.phone) + '</a><a href="' + tel(s.mobile) + '">Mob: ' + esc(s.mobile) + '</a><a href="mailto:' + esc(s.email) + '">' + esc(s.email) + '</a><div style="color:#A99595;font-size:13px">Reception: ' + esc(s.receptionHours) + '</div></div>' +
-      '</div><div class="copy">© ' + new Date().getFullYear() + ' Christ Church Diocesan School, Khagaul. All rights reserved. · <a href="' + esc(DASHBOARD) + '">Staff login</a></div></footer>' +
+      '</div><div class="copy">© ' + new Date().getFullYear() + ' Christ Church Diocesan School, Khagaul. All rights reserved.</div></footer>' +
       '<a class="wa" href="https://wa.me/' + esc(s.whatsapp) + '" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">' + ICON.wa + '</a>' +
-      '<nav class="mbar" aria-label="Quick actions"><a href="' + tel(s.phone) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B3141B" stroke-width="2" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Call</a>' +
+      '<nav class="mbar" aria-label="Quick actions"><a href="' + tel(s.mobile) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B3141B" stroke-width="2" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Call</a>' +
       '<a href="notices.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B3141B" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Notices</a>' +
       '<a class="apply" href="admissions-nursery-ix.html">Apply Now</a><a href="https://wa.me/' + esc(s.whatsapp) + '" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg>WhatsApp</a></nav>';
   }
@@ -394,8 +397,25 @@
   };
 
   /* ======== boot ======== */
+  function fmtText(t) { return esc(t).split('**').map(function (x, i) { return i % 2 ? '<b>' + x + '</b>' : x; }).join('').replace(/\n/g, '<br>'); }
+  function applyContent() {
+    var s = settings(), pc = s.pageContent || {};
+    document.querySelectorAll('[data-edit]').forEach(function (el) {
+      var k = el.dataset.edit, t = el.dataset.type, v = pc[k];
+      if (el.dataset.orig === undefined) el.dataset.orig = el.innerHTML;
+      if (v === undefined || v === '') { el.innerHTML = el.dataset.orig; return; }
+      if (t === 'paras') el.innerHTML = String(v).split(/\n\s*\n/).map(function (p) { return '<p>' + fmtText(p.trim()) + '</p>'; }).join('');
+      else if (t === 'lines') el.innerHTML = String(v).split('\n').filter(function (x) { return x.trim(); }).map(function (x) { return '<li>' + fmtText(x.trim()) + '</li>'; }).join('');
+      else if (t === 'kv') el.innerHTML = String(v).split('\n').filter(function (x) { return x.trim(); }).map(function (x) { var i = x.indexOf(':'); return '<p style="margin:0 0 8px">' + (i > 0 ? '<b>' + esc(x.slice(0, i).trim()) + ':</b> ' + fmtText(x.slice(i + 1).trim()) : fmtText(x)) + '</p>'; }).join('');
+      else if (t === 'quote') el.textContent = '“' + String(v).replace(/^["“]+|["”]+$/g, '') + '”';
+      else el.innerHTML = fmtText(v);
+    });
+    document.querySelectorAll('[data-photo]').forEach(function (el) { var u = pc[el.dataset.photo]; if (u) { el.textContent = ''; el.style.backgroundImage = "url('" + u + "=w1600')"; } });
+    var hb = document.getElementById('heroBtn'); if (hb) { if (pc.hero_btn_text) hb.textContent = pc.hero_btn_text; if (pc.hero_btn_link) hb.href = pc.hero_btn_link; }
+    if (s.logo) document.querySelectorAll('img.logo, .ftr img').forEach(function (im) { im.src = s.logo + '=w240'; });
+  }
   function renderAll() {
-    renderHeader(); renderFooter();
+    renderHeader(); renderFooter(); try { applyContent(); } catch (e) { if (window.console) console.error(e); }
     var p = document.body.dataset.page;
     if (p && PAGES[p]) try { PAGES[p](); } catch (e) { if (window.console) console.error(e); }
     if (p === 'home') { $('#calPrev').onclick = function () { calOffset--; calendar(); }; $('#calNext').onclick = function () { calOffset++; calendar(); }; }
