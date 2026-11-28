@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Master Dashboard — CCDS Khagaul</title>
+<meta name="theme-color" content="#1A1414">
+<link rel="icon" href="assets/img/favicon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #F7F3EE; font-family: Inter, system-ui, sans-serif; color: #1A1414; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  .msg { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
+  .msg img { width: 84px; height: 84px; }
+  .spin { width: 34px; height: 34px; border: 4px solid #EADADA; border-top-color: #B3141B; border-radius: 50%; animation: s 0.9s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+<script src="assets/js/config.js"></script>
+</head>
+<body>
+<div class="msg"><img src="assets/img/logo.png" alt="CCDS Khagaul logo"><div class="spin"></div><div>Opening the Master Dashboard…</div></div>
+<script>
+(function () {
+  var f = document.createElement('iframe');
+  f.title = 'Master Dashboard — CCDS Khagaul'; f.src = window.CCDS_API; f.allow = 'clipboard-write';
+  document.body.appendChild(f);
+})();
+</script>
+</body>
+</html>
