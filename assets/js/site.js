@@ -103,7 +103,7 @@
       '<div class="c1"><div class="brand"><img src="assets/img/logo.png" alt="" width="60" height="60" loading="lazy"><p class="sname"><span>CHRIST CHURCH DIOCESAN SCHOOL,</span><br>KHAGAUL</p></div><p style="font-size:14px;margin:14px 0 0">' + esc(s.affiliationLine) + '.</p><div class="soc">' + soc + '</div></div>' +
       '<div class="c2"><h4>Quick Links</h4><div class="links"><a href="cbse-mandatory.html">CBSE Mandatory Disclosure</a><a href="transfer-certificate.html">Transfer Certificate</a><a href="notices.html">Notice &amp; Circulars</a><a href="careers.html">Careers</a></div></div>' +
       '<div class="c3"><h4>Contact Us</h4><div>' + esc(s.address) + '</div><a href="' + tel(s.phone) + '">Tel: ' + esc(s.phone) + '</a><a href="' + tel(s.mobile) + '">Mob: ' + esc(s.mobile) + '</a><a href="mailto:' + esc(s.email) + '">' + esc(s.email) + '</a><div style="color:#A99595;font-size:13px">Reception: ' + esc(s.receptionHours) + '</div></div>' +
-      '</div><div class="copy">© ' + new Date().getFullYear() + ' Christ Church Diocesan School, Khagaul. All rights reserved.</div></footer>' +
+      '</div><div class="copy">© ' + new Date().getFullYear() + ' Christ Church Diocesan School, Khagaul. All rights reserved.<span class="vc" id="vc" title="Website visitors"><small>Visitors</small><b id="vcN">000000</b></span></div></footer>' +
       '<a class="wa" href="https://wa.me/' + esc(s.whatsapp) + '" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">' + ICON.wa + '</a>' +
       '<nav class="mbar" aria-label="Quick actions"><a href="' + tel(s.mobile) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B3141B" stroke-width="2" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Call</a>' +
       '<a href="notices.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B3141B" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Notices</a>' +
@@ -169,8 +169,10 @@
     else { $('#toppers').style.display = ''; $('#topGrid').innerHTML = tp.map(function (t) { return '<div class="top-card"><div class="pic"' + (t.photo ? ' style="background-image:url(\'' + esc(t.photo) + '=w240\')"' : '') + '></div><b>' + esc(t.name) + '</b><small>' + esc(t['class']) + (t.year ? ' · ' + esc(t.year) : '') + '</small><div class="sc">' + esc(t.score) + '</div></div>'; }).join(''); }
     calendar();
     // social
-    var fb = s.facebook, ig = s.instagram;
-    $('#fbBody').innerHTML = fb ? '<iframe title="School Facebook page" loading="lazy" height="420" src="https://www.facebook.com/plugins/page.php?href=' + encodeURIComponent(fb) + '&tabs=timeline&width=500&height=420&small_header=true&adapt_container_width=true&hide_cover=false"></iframe><p style="margin:10px 0 0;font-size:13px;color:#7a6a6a;text-align:center">Posts not showing? <a href="' + esc(fb) + '" target="_blank" rel="noopener">Open our Facebook page</a></p>' : '<div class="follow">Facebook page coming soon.</div>';
+    var fb = s.facebook, ig = s.instagram, feed = s.fbFeed || [], fposts = s.facebookPosts || [];
+    if (feed.length) $('#fbBody').innerHTML = '<div class="fbfeed">' + feed.map(function (p) { return '<a class="fbpost" href="' + esc(p.link || fb) + '" target="_blank" rel="noopener">' + (p.image ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '') + '<div><small>' + esc(p.time) + '</small><p>' + esc(p.text || 'View post on Facebook') + '</p></div></a>'; }).join('') + '</div>';
+    else if (fposts.length) $('#fbBody').innerHTML = '<div class="fbfeed">' + fposts.map(function (u) { return '<iframe title="Facebook post" loading="lazy" style="width:100%;height:520px;border:0;display:block" src="https://www.facebook.com/plugins/post.php?href=' + encodeURIComponent(u) + '&show_text=true&width=500" allow="encrypted-media"></iframe>'; }).join('') + '</div>';
+    else $('#fbBody').innerHTML = fb ? '<iframe title="School Facebook page" loading="lazy" height="420" src="https://www.facebook.com/plugins/page.php?href=' + encodeURIComponent(fb) + '&tabs=timeline&width=500&height=420&small_header=true&adapt_container_width=true&hide_cover=false"></iframe><p style="margin:10px 0 0;font-size:13px;color:#7a6a6a;text-align:center">Posts not showing? <a href="' + esc(fb) + '" target="_blank" rel="noopener">Open our Facebook page</a></p>' : '<div class="follow">Facebook page coming soon.</div>';
     $('#fbFollow').href = fb || '#'; $('#igFollow').href = ig || '#';
     var posts = (s.instagramPosts || []).map(function (u) { var m = String(u).match(/instagram\.com\/(p|reel)\/([\w-]+)/); return m ? 'https://www.instagram.com/' + m[1] + '/' + m[2] + '/embed' : null; }).filter(Boolean);
     $('#igBody').innerHTML = posts.length ? '<div class="igrow">' + posts.map(function (src) { return '<iframe title="Instagram post" loading="lazy" src="' + esc(src) + '" scrolling="no"></iframe>'; }).join('') + '</div>'
@@ -412,10 +414,24 @@
     });
     document.querySelectorAll('[data-photo]').forEach(function (el) { var u = pc[el.dataset.photo]; if (u) { el.textContent = ''; el.style.backgroundImage = "url('" + u + "=w1600')"; } });
     var hb = document.getElementById('heroBtn'); if (hb) { if (pc.hero_btn_text) hb.textContent = pc.hero_btn_text; if (pc.hero_btn_link) hb.href = pc.hero_btn_link; }
-    if (s.logo) document.querySelectorAll('img.logo, .ftr img').forEach(function (im) { im.src = s.logo + '=w240'; });
+    if (s.logo) document.querySelectorAll('img.logo, .ftr img').forEach(function (im) { im.src = s.logo + '=w240-rp'; });
+  }
+  function visitCounter() {
+    var el = document.getElementById('vcN'); if (!el) return;
+    var show = function (n) { el.textContent = String(n || 0).padStart(6, '0'); };
+    var last = null; try { last = localStorage.getItem('ccds_vc'); } catch (e) {}
+    if (last) show(last);
+    var counted = false; try { counted = !!sessionStorage.getItem('ccds_v'); } catch (e) {}
+    if (counted || visitCounter.busy) return;
+    visitCounter.busy = true;
+    fetch(window.CCDS_API + '?action=hit').then(function (r) { return r.json(); }).then(function (r) {
+      if (!r || !r.count) return;
+      try { sessionStorage.setItem('ccds_v', '1'); localStorage.setItem('ccds_vc', String(r.count)); } catch (e) {}
+      var e2 = document.getElementById('vcN'); if (e2) e2.textContent = String(r.count).padStart(6, '0');
+    }).catch(function () {});
   }
   function renderAll() {
-    renderHeader(); renderFooter(); try { applyContent(); } catch (e) { if (window.console) console.error(e); }
+    renderHeader(); renderFooter(); try { visitCounter(); } catch (e) {} try { applyContent(); } catch (e) { if (window.console) console.error(e); }
     var p = document.body.dataset.page;
     if (p && PAGES[p]) try { PAGES[p](); } catch (e) { if (window.console) console.error(e); }
     if (p === 'home') { $('#calPrev').onclick = function () { calOffset--; calendar(); }; $('#calNext').onclick = function () { calOffset++; calendar(); }; }
