@@ -414,7 +414,7 @@
     });
     document.querySelectorAll('[data-photo]').forEach(function (el) { var u = pc[el.dataset.photo]; if (u) { el.textContent = ''; el.style.backgroundImage = "url('" + u + "=w1600')"; } });
     var hb = document.getElementById('heroBtn'); if (hb) { if (pc.hero_btn_text) hb.textContent = pc.hero_btn_text; if (pc.hero_btn_link) hb.href = pc.hero_btn_link; }
-    if (s.logo) document.querySelectorAll('img.logo, .ftr img').forEach(function (im) { im.src = s.logo + '=w240-rp'; });
+    if (s.logo) document.querySelectorAll('img.logo, .ftr img').forEach(function (im) { im.src = s.logo; });
   }
   function visitCounter() {
     var el = document.getElementById('vcN'); if (!el) return;
