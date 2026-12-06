@@ -54,6 +54,7 @@
   ];
   var here = location.pathname.split('/').pop() || 'index.html';
 
+
   /* ======== data: show cached copy instantly, refresh in background ======== */
   var DATA = null;
   function cached() { try { return JSON.parse(localStorage.getItem('ccds_data') || 'null'); } catch (e) { return null; } }
@@ -75,7 +76,13 @@
   function renderHeader() {
     var s = settings(), pc = s.pageContent || {}, menu = MENU.map(function (m) {
       if (m[0] === 'Downloads') return [m[0], null, menuDownloads(s)];
-      if (m[0] === 'Academics' && pc.link_cbse) return [m[0], null, m[2].map(function (x) { return x[0].indexOf('CBSE Website') === 0 ? [x[0], pc.link_cbse] : x; })];
+      if (m[0] === 'Academics') {
+        var items = m[2].map(function (x) { return x[0].indexOf('CBSE Website') === 0 && pc.link_cbse ? [x[0], pc.link_cbse] : x; });
+        var extra = ((DATA && DATA.infoPages) || []).map(function (p) { return [p.menu || p.title, 'info.html?p=' + encodeURIComponent(p.id)]; });
+        if (s.alumniOn) extra.push(['Alumni Registration', 'alumni.html']);
+        items.splice(items.length - 1, 0, ...extra);
+        return [m[0], null, items];
+      }
       return m; });
     var link = function (x) { var ext = x[1].indexOf('http') === 0; return '<a href="' + esc(x[1]) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + esc(x[0]) + '</a>'; };
     var soc = [['facebook', 'Facebook', ICON.fb], ['instagram', 'Instagram', ICON.ig], ['youtube', 'YouTube', ICON.yt]].filter(function (x) { return s[x[0]]; })
@@ -128,7 +135,7 @@
 
   PAGES.home = function () {
     var s = settings(), d = DATA || {};
-    if (s.buildingPhoto) $('.hero').style.backgroundImage = 'url("' + s.buildingPhoto + '")';
+    if (s.buildingPhoto) $('.hero').style.backgroundImage = 'url("' + s.buildingPhoto + (window.innerWidth < 700 ? '=w1000' : '=w1800') + '")';
     $('#heroText').textContent = s.heroText;
     // marquees
     var notices = (d.notices || []).filter(function (n) { return n.inMarquee; });
@@ -161,8 +168,20 @@
       $('#bdayList').innerHTML = bd.map(function (k) { return '<div class="kid"><div class="pic"' + (k.photo ? ' style="background-image:url(\'' + esc(k.photo) + '=w200\')"' : '') + '>' + (k.photo ? '' : esc(initials(k.name))) + '</div><b>' + esc(k.name) + '</b><small>' + esc(k['class']) + '</small></div>'; }).join('');
     }
     // tiles
-    var T = { 'Admissions': ['A', 'Nursery to IX and XI', 'admissions-nursery-ix.html'], 'Notice & Circulars': ['N', 'Daily notices', 'notices.html'], 'Downloads': ['D', 'Syllabus & homework', 'downloads.html'], 'Gallery': ['G', 'Photos & videos', 'photo-gallery.html'], 'Transfer Certificate': ['TC', 'Download your TC', 'transfer-certificate.html'], 'CBSE Mandatory': ['C', 'Public disclosure', 'cbse-mandatory.html'] };
-    $('#tiles').innerHTML = Object.keys(T).filter(function (k) { return s.tiles[k]; }).map(function (k) { var t = T[k]; return '<a class="tile card" href="' + t[2] + '"><span class="ic">' + t[0] + '</span><span><b>' + esc(k) + '</b><small>' + t[1] + '</small></span></a>'; }).join('');
+    var TI = {
+      adm: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>',
+      not: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+      dl: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>',
+      gal: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
+      tc: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/></svg>',
+      cbse: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>'
+    };
+    var hasGallery = (d.albums || []).length + (d.videos || []).length > 0;
+    var T = { 'Admissions': [TI.adm, 'Nursery to IX and XI', 'admissions-nursery-ix.html', true], 'Notice & Circulars': [TI.not, 'Daily notices', 'notices.html', (d.notices || []).length > 0], 'Downloads': [TI.dl, 'Syllabus & homework', 'downloads.html', (d.downloads || []).length > 0],
+      'Gallery': [TI.gal, 'Photos & videos', (d.albums || []).length ? 'photo-gallery.html' : 'video-gallery.html', hasGallery], 'Transfer Certificate': [TI.tc, 'Download your TC', 'transfer-certificate.html', true], 'CBSE Mandatory': [TI.cbse, 'Public disclosure', 'cbse-mandatory.html', (d.cbse || []).some(function (c) { return c.file; })] };
+    var tl = Object.keys(T).filter(function (k) { return s.tiles[k] && T[k][3]; });
+    $('#tiles').style.display = tl.length ? '' : 'none';
+    $('#tiles').innerHTML = tl.map(function (k) { var t = T[k]; return '<a class="tile card" href="' + t[2] + '"><span class="ic">' + t[0] + '</span><span><b>' + esc(k) + '</b><small>' + esc(t[1]) + '</small></span></a>'; }).join('');
     // toppers
     var tp = d.toppers || [];
     if (!s.showToppers || !tp.length) $('#toppers').style.display = 'none';
@@ -187,7 +206,7 @@
     try { sessionStorage.setItem('ccds_lb_seen', '1'); } catch (e) {}
     var i = 0, el = document.createElement('div'); el.className = 'popup'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Announcement');
     var draw = function () { var p = list[i];
-      el.innerHTML = '<div class="box"><button class="x" aria-label="Close">×</button><img src="' + esc(p.src) + '" alt="Announcement poster"><div class="go">' + (list.length > 1 ? '<div class="pdots">' + list.map(function (x, k) { return '<button aria-label="Poster ' + (k + 1) + '"' + (k === i ? ' class="on"' : '') + '></button>'; }).join('') + '</div>' : '') + (p.link ? '<a class="btn y" href="' + esc(p.link) + '">' + esc(p.buttonText || 'Know more') + '</a>' : '') + '</div></div>';
+      el.innerHTML = '<div class="box"><button class="x" aria-label="Close">×</button><img src="' + esc(p.src) + '=w1200" alt="Announcement poster"><div class="go">' + (list.length > 1 ? '<div class="pdots">' + list.map(function (x, k) { return '<button aria-label="Poster ' + (k + 1) + '"' + (k === i ? ' class="on"' : '') + '></button>'; }).join('') + '</div>' : '') + (p.link ? '<a class="btn y" href="' + esc(p.link) + '">' + esc(p.buttonText || 'Know more') + '</a>' : '') + '</div></div>';
       el.querySelector('.x').onclick = function () { el.remove(); };
       el.querySelectorAll('.pdots button').forEach(function (b, k) { b.onclick = function () { i = k; draw(); }; });
       if (!p.link && list.length < 2) el.querySelector('.go').remove();
@@ -233,7 +252,8 @@
           '<span class="chip" style="' + badge + '">' + esc(n.type) + '</span>' + (n.date >= week ? ' <span class="chip" style="background:#E52A27;color:#fff">New</span>' : '') +
           '<h2>' + esc(n.title) + '</h2>' + (n.text ? '<p>' + esc(n.text) + '</p>' : '') +
           (n.type === 'Image' && n.file ? '<img src="' + esc(n.file) + '=w1200" alt="' + esc(n.title) + '" loading="lazy" data-full="' + esc(n.file) + '=w2000">' : '') +
-          (n.type === 'PDF' && n.file ? '<p><a class="btn" href="' + esc(n.file) + '" target="_blank" rel="noopener">Open PDF</a></p>' : '') + '</div></div></article>'; }).join('') : '<p class="empty">No notices found.</p>';
+          (n.type === 'PDF' && n.file ? '<p><a class="btn" href="' + esc(n.file) + '" target="_blank" rel="noopener">Open PDF</a></p>' : '') +
+          '<p class="share"><a class="wa-share" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('📢 ' + n.title + ' — CCDS Khagaul\n' + location.origin + '/notices.html#notice-' + n.id) + '">' + ICON.wa.replace('width="30" height="30"', 'width="18" height="18"') + ' Share on WhatsApp</a></p></div></div></article>'; }).join('') : '<p class="empty">No notices found.</p>';
       box.querySelectorAll('img[data-full]').forEach(function (im) { im.onclick = function () { lightboxViewer([im.dataset.full], 0); }; });
     };
     q.oninput = draw; mo.onchange = draw; draw();
@@ -363,6 +383,45 @@
     };
   };
 
+  PAGES.info = function () {
+    var id = (location.search.match(/[?&]p=([^&]+)/) || [])[1], list = (DATA && DATA.infoPages) || [];
+    var p = list.filter(function (x) { return x.id === decodeURIComponent(id || ''); })[0];
+    if (!DATA) return;
+    if (!p) { $('#infoTitle').textContent = 'Page not found'; $('#infoBody').innerHTML = '<p class="empty">This information is not available yet. <a href="index.html">Go to the home page</a>.</p>'; return; }
+    document.title = p.title + ' — Christ Church Diocesan School, Khagaul';
+    $('#infoTitle').textContent = p.title;
+    var html = '', lines = String(p.content || '').replace(/\r/g, '').split('\n'), i = 0;
+    while (i < lines.length) {
+      if (lines[i].indexOf('|') >= 0) { var rows = []; while (i < lines.length && lines[i].indexOf('|') >= 0) { rows.push(lines[i].split('|').map(function (c) { return c.trim(); })); i++; }
+        html += '<div class="tw"><table><thead><tr>' + rows[0].map(function (c) { return '<th>' + fmtText(c) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.slice(1).map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + fmtText(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; continue; }
+      if (/^\s*[-•]\s+/.test(lines[i])) { var li = []; while (i < lines.length && /^\s*[-•]\s+/.test(lines[i])) { li.push('<li>' + fmtText(lines[i].replace(/^\s*[-•]\s+/, '')) + '</li>'); i++; } html += '<ul>' + li.join('') + '</ul>'; continue; }
+      if (/^\s*#\s+/.test(lines[i])) { html += '<h2 class="h2" style="font-size:26px;margin:26px 0 8px">' + fmtText(lines[i].replace(/^\s*#\s+/, '')) + '</h2>'; i++; continue; }
+      var para = []; while (i < lines.length && lines[i].trim() && lines[i].indexOf('|') < 0 && !/^\s*([-•#])\s+/.test(lines[i])) { para.push(lines[i]); i++; }
+      if (para.length) html += '<p>' + fmtText(para.join('\n')) + '</p>'; else i++;
+    }
+    if (p.file) html += '<p><a class="btn" href="' + esc(p.file) + '" target="_blank" rel="noopener">' + ICON.file + ' Download (PDF)</a></p>';
+    if (p.updated) html += '<p class="help" style="margin-top:24px;color:#8A7676;font-size:14px">Last updated: ' + esc(fmtDate(p.updated)) + '</p>';
+    $('#infoBody').innerHTML = html || '<p class="empty">Coming soon.</p>';
+  };
+
+  PAGES.alumni = function () {
+    var s = settings(), pc = s.pageContent || {};
+    if (DATA && !s.alumniOn) { $('#alForm').outerHTML = '<p class="empty">Alumni registration is closed at the moment.</p>'; return; }
+    if (pc.alumni_intro) $('#alIntro').innerHTML = String(pc.alumni_intro).split(/\n\s*\n/).map(function (x) { return '<p>' + fmtText(x.trim()) + '</p>'; }).join('');
+    var f = $('#alForm'), msg = $('#alMsg'); if (!f || f.dataset.ready) return; f.dataset.ready = '1';
+    f.onsubmit = function (e) {
+      e.preventDefault(); var btn = $('button[type=submit]', f);
+      if (!$('#alname').value.trim()) return setMsg(msg, false, 'Please enter your name.');
+      if (!/^(19|20)\d\d$/.test($('#albatch').value.trim())) return setMsg(msg, false, 'Please enter your passing-out year, e.g. 2015.');
+      if (!/^\d{10}$/.test($('#almob').value.replace(/\D/g, '').slice(-10))) return setMsg(msg, false, 'Please enter a valid 10-digit mobile number.');
+      btn.disabled = true; setMsg(msg, true, 'Sending…');
+      post({ action: 'alumni', name: $('#alname').value.trim(), batch: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), occupation: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim(), website: $('#alweb').value })
+        .then(function (r) { if (r.ok) { f.reset(); setMsg(msg, true, 'Thank you for registering! The school will stay in touch with you.'); } else setMsg(msg, false, r.error); })
+        .catch(function () { setMsg(msg, false, 'Could not send. Please check your internet and try again.'); })
+        .then(function () { btn.disabled = false; });
+    };
+  };
+
   PAGES.principal = function () {
     var s = settings(), el = $('#pPhoto');
     if (el && s.principalPhoto) { el.textContent = ''; el.style.backgroundImage = "url('" + s.principalPhoto + "=w600')"; }
@@ -430,8 +489,13 @@
       var e2 = document.getElementById('vcN'); if (e2) e2.textContent = String(r.count).padStart(6, '0');
     }).catch(function () {});
   }
+  function analytics() {
+    var id = settings().gaId; if (!id || analytics.done || !/^G-[A-Z0-9]+$/.test(id)) return; analytics.done = true;
+    var sc = document.createElement('script'); sc.async = true; sc.src = 'https://www.googletagmanager.com/gtag/js?id=' + id; document.head.appendChild(sc);
+    window.dataLayer = window.dataLayer || []; window.gtag = function () { window.dataLayer.push(arguments); }; window.gtag('js', new Date()); window.gtag('config', id);
+  }
   function renderAll() {
-    renderHeader(); renderFooter(); try { visitCounter(); } catch (e) {} try { applyContent(); } catch (e) { if (window.console) console.error(e); }
+    renderHeader(); renderFooter(); try { visitCounter(); analytics(); } catch (e) {} try { applyContent(); } catch (e) { if (window.console) console.error(e); }
     var p = document.body.dataset.page;
     if (p && PAGES[p]) try { PAGES[p](); } catch (e) { if (window.console) console.error(e); }
     if (p === 'home') { $('#calPrev').onclick = function () { calOffset--; calendar(); }; $('#calNext').onclick = function () { calOffset++; calendar(); }; }
