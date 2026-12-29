@@ -36,6 +36,7 @@
           return ['<input type="checkbox" data-ck="' + s.id + '" style="width:auto">', '<span class="avatar" style="width:36px;height:36px;font-size:12px;background:' + (s.teacher ? '#efe6fb;color:#6b2fb3' : '#fde8e9;color:#B3141B') + '">' + esc(ini) + '</span>', '<b>' + esc(String(s.name).toUpperCase()) + '</b><div class="muted small">' + esc(s.empId) + '</div>', esc(s.designation) + '<div class="muted small">' + esc(s.teaches || '—') + '</div>', esc(s.mobile) + '<div class="muted small">' + esc(s.email || '') + '</div>',
             (s.status === 'left' ? E.pill('Left', 'r') : !s.login ? E.pill('No login', '') : s.signedIn ? E.pill('Login active', 'g') : E.pill('Never signed in', 'y')) + (s.hasPhoto ? '' : ' ' + E.pill('No photo', 'y')), '<button class="btn small" data-e="' + s.id + '">Open</button> <button class="btn small" data-id="' + s.id + '">ID card</button>']; }), { empty: 'No staff match.' });
         $$('[data-e]', b).forEach(function (x) { x.onclick = function () { edit(list.filter(function (s) { return s.id === x.getAttribute('data-e'); })[0]); }; });
+        if (S.openStaff) { var os = list.filter(function (s) { return s.id === S.openStaff; })[0]; S.openStaff = null; if (os) edit(os); }
         $$('[data-id]', b).forEach(function (x) { x.onclick = function () { S.idQ = { kind: 'staff', printer: 'a4' }; E.printStaffCards([x.getAttribute('data-id')]); }; });
       }
       ['fk', 'fd', 'fs'].forEach(function (id) { $('#' + id, b).onchange = draw; });
