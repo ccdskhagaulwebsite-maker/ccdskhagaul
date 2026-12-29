@@ -170,11 +170,16 @@
     var nav = NAV.filter(function (n) { return n[0] === 'sec' || !n[3] || (typeof n[3] === 'function' ? n[3]() : can(n[3])) || (n[0] === 'masters' && can('masters.fees')); });
     nav = nav.filter(function (n, i) { return n[0] !== 'sec' || (nav[i + 1] && nav[i + 1][0] !== 'sec'); });
     var u = S.user;
-    return '<div class="shell"><nav class="side" aria-label="ERP menu"><div class="brand" style="padding:0 8px 18px"><div class="logo">CCDS</div><b>KHAGAUL<br><span style="color:var(--red);font-size:10px;letter-spacing:.1em">SCHOOL ERP</span></b></div>' +
-      nav.map(function (n) {
-        if (n[0] === 'sec') return '<div class="sec">' + esc(n[1].toUpperCase()) + '</div>';
-        return '<a href="#/' + n[0] + '" class="' + (S.route === n[0] ? 'on' : '') + '">' + icon(n[2]) + esc(n[1]) + '</a>';
-      }).join('') +
+    /* Menu as drop-downs: HOME, then one heading per section; only one section open at a time. */
+    var top = [], groups = [], g = null;
+    nav.forEach(function (n) { if (n[0] === 'sec') { g = { name: n[1], items: [] }; groups.push(g); } else if (g) g.items.push(n); else top.push(n); });
+    var item = function (n) { return '<a href="#/' + n[0] + '" class="' + (S.route === n[0] ? 'on' : '') + '">' + icon(n[2]) + esc(n[1]) + '</a>'; };
+    var here = -1; groups.forEach(function (x, i) { if (x.items.some(function (n) { return n[0] === S.route; })) here = i; });
+    if (S.navOpen === undefined || (here >= 0 && S.navFor !== S.route)) { S.navOpen = here; S.navFor = S.route; }
+    return '<div class="shell"><nav class="side" aria-label="ERP menu"><div class="brand"><img src="logo.png" alt="" width="46" height="46"><b>CCDS KHAGAUL<span>SCHOOL ERP</span></b></div>' +
+      top.map(item).join('') +
+      groups.map(function (x, i) { var open = i === S.navOpen, has = i === here;
+        return '<div class="grp' + (open ? ' open' : '') + (has ? ' has' : '') + '"><button type="button" class="gh" data-g="' + i + '" aria-expanded="' + open + '"><span>' + esc(x.name.toUpperCase()) + '</span><i aria-hidden="true">›</i></button><div class="gb"><div>' + x.items.map(item).join('') + '</div></div></div>'; }).join('') +
       '<div style="flex:1"></div><a href="#" id="signout">' + icon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>') + 'Sign out</a></nav>' +
       '<main class="main"><header class="top">' +
       '<div class="search">' + icon(IC.search) + '<input id="q" placeholder="Search a student — admission no., name or mobile" aria-label="Search students" autocomplete="off"><div class="results" id="qr" hidden></div></div>' +
@@ -188,6 +193,12 @@
   function wireShell() {
     if (EMBED) return;
     $('#signout').onclick = function (e) { e.preventDefault(); signOut(); };
+    $$('.side .gh').forEach(function (b) { b.onclick = function () {
+      var i = +b.getAttribute('data-g'), grp = b.parentNode, was = grp.classList.contains('open');
+      $$('.side .grp.open').forEach(function (x) { x.classList.remove('open'); x.querySelector('.gh').setAttribute('aria-expanded', 'false'); });
+      if (!was) { grp.classList.add('open'); b.setAttribute('aria-expanded', 'true'); }
+      S.navOpen = was ? -1 : i; S.navFor = S.route;
+    }; });
     var q = $('#q'), qr = $('#qr'), t;
     if (!can('students')) { q.disabled = true; q.placeholder = 'Student search is not part of your role'; return; }
     q.oninput = function () {
