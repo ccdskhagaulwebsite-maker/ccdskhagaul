@@ -82,6 +82,7 @@
     ['notices', 'Notices & messages', I.bell, 'messages'],
     ['photos', 'Event photos', I.heart, function () { return S.user.superAdmin || ['sa', 'pr', 'ad', 'of'].indexOf(S.user.kind) >= 0 || can('messages', 'edit'); }],
     ['alerts', 'Automatic alerts', I.bell, heads],
+    ['webdash', 'Website dashboard', IC.grid, function () { var p = S.user.perms || {}; return S.user.superAdmin || ['web.content', 'web.gallery', 'web.settings'].some(function (k) { return p[k] === 'edit'; }); }],
     ['sec', 'Setup'],
     ['users', 'Users & access', IC.key, 'setup.users'],
     ['settings', 'School settings', IC.gear, 'setup.settings'],
@@ -90,6 +91,17 @@
     ['activity', 'Activity log', IC.clock, 'activity']
   ];
   E.NAV.length = 0; NAV.forEach(function (n) { E.NAV.push(n); });
+
+  /* Website dashboard (website account) — opens already signed in with this ERP login (one-time ticket, 60 s). */
+  VIEWS.webdash = function (v) {
+    v.innerHTML = E.page('Communication', 'Website dashboard', '', 'Notices, calendar, gallery, downloads, TCs and pages of www.ccdskhagaul.com are managed in the website dashboard. It opens in a new tab, already signed in with your ERP login.') +
+      '<section class="card"><button class="btn primary" id="wd">Open the website dashboard</button><p class="muted small" style="margin-top:10px">What you can change there follows your ERP access to the "Website" area.</p></section>';
+    $('#wd', v).onclick = function () {
+      var b = this, w = window.open('', '_blank');
+      E.call('sso.ticket', { client: 'website' }, b).then(function (r) { var u = 'https://www.ccdskhagaul.com/web-dashboard.html?ticket=' + encodeURIComponent(r.ticket); if (w) w.location.href = u; else location.href = u; })
+        .catch(function (r) { if (w) w.close(); E.toast(r.error || 'Could not open.'); });
+    };
+  };
 
   VIEWS.discounts = function (v) {
     var Q = S.dsQ = S.dsQ || {};

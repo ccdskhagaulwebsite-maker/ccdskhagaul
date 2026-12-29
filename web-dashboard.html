@@ -23,7 +23,9 @@
 <script>
 (function () {
   var f = document.createElement('iframe');
-  f.title = 'Master Dashboard — CCDS Khagaul'; f.src = window.CCDS_API; f.allow = 'clipboard-write';
+  var t = (location.search.match(/[?&]ticket=([A-Za-z0-9_-]+)/) || [])[1];   /* one-time sign-in from the ERP */
+  if (t) history.replaceState(null, '', location.pathname);
+  f.title = 'Master Dashboard — CCDS Khagaul'; f.src = window.CCDS_API + (t ? '?ticket=' + t : ''); f.allow = 'clipboard-write';
   document.body.appendChild(f);
 })();
 </script>
