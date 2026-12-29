@@ -281,4 +281,5 @@ textarea.in{padding:12px 16px;min-height:120px;resize:vertical}
 #infoBody th{background:#B3141B;color:#fff;text-align:left;padding:10px 12px;font-weight:600}
 #infoBody td{padding:10px 12px;border-bottom:1px solid #F0E2E2;vertical-align:top}
 #infoBody tr:nth-child(even) td{background:#FFF8F4}
-
+/* login links in the top strip (ERP, teacher and parent apps) */
+.strip .soc a.lg{width:auto;height:auto;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}.strip .soc a.lg:hover{background:#FFD200;color:#1A1414}

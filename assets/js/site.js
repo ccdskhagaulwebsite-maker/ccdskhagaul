@@ -59,9 +59,27 @@
   var DATA = null;
   function cached() { try { return JSON.parse(localStorage.getItem('ccds_data') || 'null'); } catch (e) { return null; } }
   function settings() { var s = {}; var src = (DATA && DATA.settings) || {}; Object.keys(DEFAULTS).forEach(function (k) { s[k] = (src[k] !== undefined && src[k] !== '' && src[k] !== null) ? src[k] : DEFAULTS[k]; }); Object.keys(src).forEach(function (k) { if (s[k] === undefined) s[k] = src[k]; }); return s; }
+  /* The ERP (school records) adds its part to the website: notices sent with the "Website" channel, today's birthdays
+     (only with the parents' consent), staff ticked "show on website", achievements and alumni. Nothing is typed twice. */
+  var ERP = window.ERP_API || '';
+  function erp(action, data) { return fetch(ERP, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: action, data: data || {} }) }).then(function (r) { return r.json(); }); }
+  function mergeErp(d, e) {
+    if (!d || !e) return d;
+    var seen = {}, notices = (e.notices || []).concat(d.notices || []).filter(function (n) { var k = (n.title + '|' + n.date).toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
+    notices.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }); d.notices = notices;
+    var names = {}; (d.birthdays || []).forEach(function (b) { names[String(b.name).toLowerCase()] = 1; });
+    d.birthdays = (d.birthdays || []).concat((e.birthdays || []).filter(function (b) { return !names[String(b.name).toLowerCase()]; }));
+    var fn = {}; (d.faculty || []).forEach(function (f) { var v = f.fields || {}, k = Object.keys(v).filter(function (x) { return /name/i.test(x); })[0]; if (k) fn[String(v[k]).toLowerCase()] = 1; });
+    d.faculty = (d.faculty || []).concat((e.faculty || []).filter(function (f) { return !fn[String(f.fields.Name).toLowerCase()]; }));
+    d.erpAchievements = e.achievements || []; d.erpAlumni = e.alumni || [];
+    return d;
+  }
   function fetchData() {
     if (API.indexOf('http') !== 0) return Promise.resolve(null);
-    return fetch(API + '?action=public', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+    var web = fetch(API + '?action=public', { cache: 'no-store' }).then(function (r) { return r.json(); });
+    var fromErp = ERP ? erp('public.site').then(function (r) { return r && r.ok ? r.data : null; }).catch(function () { return null; }) : Promise.resolve(null);
+    return Promise.all([web, fromErp]).then(function (x) {
+      var d = mergeErp(x[0], x[1]);
       try { localStorage.setItem('ccds_data', JSON.stringify(d)); } catch (e) {}
       return d;
     }).catch(function () { return null; });
@@ -89,7 +107,7 @@
       .map(function (x) { return '<a href="' + esc(s[x[0]]) + '" target="_blank" rel="noopener" aria-label="' + x[1] + '">' + x[2] + '</a>'; }).join('');
     var name = '<span>CHRIST CHURCH DIOCESAN SCHOOL,</span><br>KHAGAUL';
     $('#site-header').innerHTML =
-      '<div class="strip"><div class="wrap"><div class="l"><a href="' + tel(s.mobile) + '">' + ICON.mob + esc(s.mobile) + '</a><a class="hide-m" href="mailto:' + esc(s.email) + '">' + ICON.mail + esc(s.email) + '</a><span class="aff">CBSE Aff. No. ' + esc(s.affiliationNo) + '</span></div><div class="soc">' + soc + '</div></div></div>' +
+      '<div class="strip"><div class="wrap"><div class="l"><a href="' + tel(s.mobile) + '">' + ICON.mob + esc(s.mobile) + '</a><a class="hide-m" href="mailto:' + esc(s.email) + '">' + ICON.mail + esc(s.email) + '</a><span class="aff">CBSE Aff. No. ' + esc(s.affiliationNo) + '</span></div><div class="soc"><a class="lg" href="parent/">Parent Login</a><a class="lg" href="teacher/">Teacher Login</a><a class="lg hide-m" href="erp/">Staff</a>' + soc + '</div></div></div>' +
       '<header class="hdr"><div class="wrap"><a href="index.html"><img class="logo" src="assets/img/logo.png" alt="CCDS Khagaul logo" width="84" height="84"></a><div style="min-width:0"><a href="index.html" style="color:inherit"><p class="sname">' + name + '</p></a><p class="aff-line">' + esc(s.affiliationLine) + '</p></div>' +
       (pc.hdr_btn_text === '-' ? '' : '<a class="btn cta" href="' + esc(pc.hdr_btn_link || 'admissions-nursery-ix.html') + '">' + esc(pc.hdr_btn_text || 'Admissions Open') + '</a>') + '<button class="burger" aria-label="Open menu" aria-expanded="false">' + ICON.menu + '</button></div></header>' +
       '<nav class="nav" aria-label="Main"><div class="full">' + menu.map(function (m) {
@@ -108,7 +126,7 @@
       .map(function (x) { return '<a href="' + esc(s[x[0]] || '#') + '" target="_blank" rel="noopener" aria-label="' + x[1] + '">' + x[2] + '</a>'; }).join('');
     $('#site-footer').innerHTML = '<footer class="ftr"><div class="wrap cols">' +
       '<div class="c1"><div class="brand"><img src="assets/img/logo.png" alt="" width="60" height="60" loading="lazy"><p class="sname"><span>CHRIST CHURCH DIOCESAN SCHOOL,</span><br>KHAGAUL</p></div><p style="font-size:14px;margin:14px 0 0">' + esc(s.affiliationLine) + '.</p><div class="soc">' + soc + '</div></div>' +
-      '<div class="c2"><h4>Quick Links</h4><div class="links"><a href="cbse-mandatory.html">CBSE Mandatory Disclosure</a><a href="transfer-certificate.html">Transfer Certificate</a><a href="notices.html">Notice &amp; Circulars</a><a href="careers.html">Careers</a></div></div>' +
+      '<div class="c2"><h4>Quick Links</h4><div class="links"><a href="cbse-mandatory.html">CBSE Mandatory Disclosure</a><a href="transfer-certificate.html">Transfer Certificate</a><a href="notices.html">Notice &amp; Circulars</a><a href="careers.html">Careers</a><a href="parent/">Parent Login</a><a href="teacher/">Teacher Login</a><a href="erp/">Staff Login (ERP)</a></div></div>' +
       '<div class="c3"><h4>Contact Us</h4><div>' + esc(s.address) + '</div><a href="' + tel(s.phone) + '">Tel: ' + esc(s.phone) + '</a><a href="' + tel(s.mobile) + '">Mob: ' + esc(s.mobile) + '</a><a href="mailto:' + esc(s.email) + '">' + esc(s.email) + '</a><div style="color:#A99595;font-size:13px">Reception: ' + esc(s.receptionHours) + '</div></div>' +
       '</div><div class="copy">© ' + new Date().getFullYear() + ' Christ Church Diocesan School, Khagaul. All rights reserved.<span class="vc" id="vc" title="Website visitors"><small>Visitors</small><b id="vcN">000000</b></span></div></footer>' +
       '<a class="wa" href="https://wa.me/' + esc(s.whatsapp) + '" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">' + ICON.wa + '</a>' +
@@ -304,7 +322,7 @@
         } else {
           if (win) win.close();
           var s = settings();
-          out.innerHTML = '<div class="card" style="padding:36px;text-align:center"><h3 style="margin:0 0 8px;font-size:20px">' + (r.notFound ? 'No TC found' : 'Could not fetch the TC') + '</h3><p style="margin:0 auto;max-width:420px;color:#5A4A4A;line-height:1.6">' + esc(r.notFound ? 'Please check the admission number and date of birth. If the details are correct, please contact the school office.' : r.error) + '</p><div style="margin-top:18px;font-weight:700;color:#B3141B">' + esc(s.phone) + ' · ' + esc(s.receptionHours) + '</div></div>';
+          out.innerHTML = '<div class="card" style="padding:36px;text-align:center"><h3 style="margin:0 0 8px;font-size:20px">' + (r.notFound ? 'No TC found' : 'Could not fetch the TC') + '</h3><p style="margin:0 auto;max-width:420px;color:#5A4A4A;line-height:1.6">' + esc(r.notFound ? 'Please check the admission number and date of birth. If the details are correct, please contact the school office.' : r.error) + '</p><div style="margin-top:18px;font-weight:700;color:#B3141B">' + esc(s.phone) + ' · ' + esc(s.receptionHours) + '</div>' + (r.notFound ? '<p style="margin:16px auto 0;max-width:420px;color:#5A4A4A;font-size:14px">TCs issued from the 2027–28 session are in the new school system: <a href="erp/online.html" style="color:#B3141B;font-weight:700">look there</a>.</p>' : '') + '</div>';
         }
       }).catch(function () { if (win) win.close(); out.innerHTML = '<div class="card" style="padding:28px">Could not connect. Please check your internet and try again.</div>'; })
         .finally(function () { btn.disabled = false; btn.textContent = 'Download Transfer Certificate'; });
@@ -416,7 +434,7 @@
       if (!/^\d{10}$/.test($('#almob').value.replace(/\D/g, '').slice(-10))) return setMsg(msg, false, 'Please enter a valid 10-digit mobile number.');
       btn.disabled = true; setMsg(msg, true, 'Sending…');
       post({ action: 'alumni', name: $('#alname').value.trim(), batch: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), occupation: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim(), website: $('#alweb').value })
-        .then(function (r) { if (r.ok) { f.reset(); setMsg(msg, true, 'Thank you for registering! The school will stay in touch with you.'); } else setMsg(msg, false, r.error); })
+        .then(function (r) { if (r.ok) { if (ERP && !$('#alweb').value) erp('online.alumni', { name: $('#alname').value.trim(), yearLeft: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), work: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim() }).catch(function () {}); f.reset(); setMsg(msg, true, 'Thank you for registering! The school will stay in touch with you.'); } else setMsg(msg, false, r.error); })
         .catch(function () { setMsg(msg, false, 'Could not send. Please check your internet and try again.'); })
         .then(function () { btn.disabled = false; });
     };
@@ -445,7 +463,7 @@
       if (!/^\d{10}$/.test($('#qmob').value.replace(/\D/g, '').slice(-10))) return setMsg(msg, false, 'Please enter a valid 10-digit mobile number.');
       btn.disabled = true; btn.textContent = 'Sending…';
       post({ action: 'contact', name: $('#qname').value, mobile: $('#qmob').value, email: $('#qemail').value, subject: $('#qsub').value, message: $('#qtext').value, website: $('#qweb').value })
-        .then(function (r) { if (r.ok) { f.reset(); setMsg(msg, true, 'Thank you! We have received your query and will get back to you.'); } else setMsg(msg, false, r.error); })
+        .then(function (r) { if (r.ok) { if (ERP && !$('#qweb').value) erp('public.enquiry', { name: $('#qname').value, mobile: $('#qmob').value, subject: $('#qsub').value, message: $('#qtext').value }).catch(function () {}); f.reset(); setMsg(msg, true, 'Thank you! We have received your query and will get back to you.'); } else setMsg(msg, false, r.error); })
         .catch(function () { setMsg(msg, false, 'Could not send. Please check your internet and try again.'); })
         .finally(function () { btn.disabled = false; btn.textContent = 'Send Query'; });
     };
