@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online certificates & alumni — CCDS Khagaul</title>
+<meta name="theme-color" content="#B3141B">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Montserrat:wght@800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pub.css">
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="pub.js"></script>
+<script src="certprint.js"></script>
+<script>
+/* Public page linked from the website: download a TC (same design as printed, marked DUPLICATE),
+   ask the office for a certificate, and register as an alumnus. */
+(function () {
+  var P = window.PUB, $ = P.$, esc = P.esc;
+  var tab = P.q('tab') || 'tc';
+  function render() {
+    $('#app').innerHTML = P.head('Online certificates & alumni') + '<div class="seg" id="tabs" style="margin-top:12px">' + [['tc', 'Download TC'], ['ask', 'Ask for a certificate'], ['alumni', 'Alumni']].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="b"></div>' + P.foot();
+    P.$$('#tabs button').forEach(function (x) { x.onclick = function () { tab = x.getAttribute('data-t'); render(); }; });
+    ({ tc: tc, ask: ask, alumni: alumni })[tab]($('#b'));
+  }
+  function tc(b) {
+    b.innerHTML = '<div class="card"><h2>Download your Transfer Certificate</h2><p class="muted small">For students whose TC has been issued by the school. The copy carries a QR code that anyone can scan to check it.</p><label>Admission no.<input id="an" inputmode="numeric"></label><label>Date of birth<input id="db" type="date"></label><button class="btn primary block" id="go">Find my TC</button><div id="m"></div></div>';
+    $('#go').onclick = function () {
+      var btn = this; P.busy(btn, true);
+      P.call('online.tc', { admissionNo: $('#an').value.trim(), dob: $('#db').value }).then(function (r) {
+        P.busy(btn, false);
+        if (!r.found) { P.msg($('#m'), esc(r.message) + ' Check the admission number and date of birth. After 5 wrong tries the page locks for the day.', 'bad'); return; }
+        var C = window.CCDSCert({ logo: P.logo, qr: P.qr, d: P.d, today: P.today, words: function () { return ''; }, session: r.certificate.session || '' });
+        P.msg($('#m'), 'Found. Your TC opens in a new window — use “Save as PDF” or print it.', 'ok');
+        var w = window.open('', '_blank'); if (!w) { P.msg($('#m'), 'Please allow pop-ups for this page and try again.', 'warn'); return; }
+        w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>TC ' + esc(r.certificate.refNo) + '</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Montserrat:wght@800;900&display=swap" rel="stylesheet"><style>body{margin:0}' + C.css + '</style></head><body>' + C.html(r.certificate) + '<script>window.onload=function(){setTimeout(function(){window.print()},500)}<\/script></body></html>'); w.document.close();
+      }).catch(function (e) { P.busy(btn, false); P.msg($('#m'), esc(e.error), 'bad'); });
+    };
+  }
+  function ask(b) {
+    b.innerHTML = '<div class="card"><h2>Ask the school for a certificate</h2><p class="muted small">The office will call you when it is ready. TC and conduct certificates have a fee, paid at the school office.</p>' +
+      '<label>Certificate<select id="k"><option value="tcCopy">Copy of TC</option><option value="conduct">Conduct / character certificate</option><option value="bonafide">Bonafide (studied earlier)</option><option value="taxFee">Fee paid — for Income Tax</option><option value="migration">Migration certificate</option></select></label>' +
+      '<label>Student’s name<input id="nm"></label><div class="row"><label style="flex:1">Admission no. (if known)<input id="an" inputmode="numeric"></label><label style="flex:1">Date of birth<input id="db" type="date"></label></div>' +
+      '<label>Mobile<input id="mb" inputmode="tel" maxlength="10"></label><label>Email (optional)<input id="em" type="email"></label><label>Why do you need it?<textarea id="pp" rows="3" maxlength="300" placeholder="e.g. admission in college, passport"></textarea></label><button class="btn primary block" id="go">Send request</button><div id="m"></div></div>';
+    $('#go').onclick = function () {
+      var btn = this; P.busy(btn, true);
+      P.call('online.request', { kind: $('#k').value, name: $('#nm').value, admissionNo: $('#an').value, dob: $('#db').value, mobile: $('#mb').value, email: $('#em').value, purpose: $('#pp').value }).then(function (r) {
+        b.innerHTML = '<div class="card" style="text-align:center"><div class="tick" style="background:var(--green-l);color:var(--green)">✓</div><h2>Request ' + esc(r.no) + ' received</h2><p class="muted">The school office will call you on the number you gave. Please keep the request number.</p></div>';
+      }).catch(function (e) { P.busy(btn, false); P.msg($('#m'), esc(e.error), 'bad'); });
+    };
+  }
+  function alumni(b) {
+    b.innerHTML = '<div class="card"><h2>Join the CCDS alumni</h2><p class="muted small">Stay in touch with your school. Your phone and email are never shown on the website.</p>' +
+      '<label>Your name<input id="nm"></label><div class="row"><label style="flex:1">Year you left<input id="yl" inputmode="numeric" maxlength="4" placeholder="2019"></label><label style="flex:1">Last class<input id="lc" placeholder="XII Science"></label></div>' +
+      '<label>Mobile<input id="mb" inputmode="tel" maxlength="10"></label><label>Email<input id="em" type="email"></label><label>What do you do now?<input id="wk" placeholder="Engineer, doctor, student, business…"></label><div class="row"><label style="flex:1">Organisation<input id="og"></label><label style="flex:1">College<input id="cl"></label></div><label>City<input id="ct"></label><label>LinkedIn (optional)<input id="li" placeholder="https://www.linkedin.com/in/…"></label><label>A message for the school (optional)<textarea id="ms" rows="3" maxlength="500"></textarea></label>' +
+      '<label class="row" style="color:var(--ink);gap:8px"><input type="checkbox" id="sw" style="width:22px;height:22px;margin:0">Show my name, batch, work and city on the school website</label><button class="btn primary block" id="go">Register</button><div id="m"></div></div>';
+    $('#go').onclick = function () {
+      var btn = this, show = $('#sw').checked; P.busy(btn, true);
+      P.call('online.alumni', { name: $('#nm').value, yearLeft: $('#yl').value, lastClass: $('#lc').value, mobile: $('#mb').value, email: $('#em').value, work: $('#wk').value, org: $('#og').value, college: $('#cl').value, city: $('#ct').value, linkedin: $('#li').value, message: $('#ms').value, showOnWebsite: $('#sw').checked }).then(function (r) {
+        b.innerHTML = '<div class="card" style="text-align:center"><div class="tick" style="background:var(--green-l);color:var(--green)">✓</div><h2>' + (r.updated ? 'Your details are updated' : 'Welcome back to CCDS!') + '</h2><p class="muted">' + (show ? 'Your entry will show on the website after the school approves it.' : 'Thank you for registering.') + '</p></div>';
+      }).catch(function (e) { P.busy(btn, false); P.msg($('#m'), esc(e.error), 'bad'); });
+    };
+  }
+  render();
+})();
+</script>
+</body>
+</html>

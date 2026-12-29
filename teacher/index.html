@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<base href="/erp/">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CCDS Teacher App</title>
+<meta name="theme-color" content="#B3141B">
+<link rel="manifest" href="/teacher/manifest.webmanifest">
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="/teacher/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Montserrat:wght@800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pub.css">
+<link rel="stylesheet" href="parent.css">
+<style>
+.per{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1e9e3}.per:last-child{border:0}
+.per .no{width:34px;height:34px;border-radius:10px;background:#f1ebe6;display:flex;align-items:center;justify-content:center;font:900 14px Montserrat,sans-serif;flex:none}
+.per.now .no{background:#B3141B;color:#fff}.per.sub .no{background:#FFD200}
+.stu{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f1e9e3}
+.stu .nm{flex:1;font-size:14px}.stu .nm small{display:block;color:#7a6e6b}
+.mk{display:flex;gap:4px}.mk button{width:36px;height:34px;border-radius:9px;border:1.5px solid #e6dcd5;background:#fff;font:800 13px Inter,sans-serif;cursor:pointer}
+.mk button.P.on{background:#1d6b3a;border-color:#1d6b3a;color:#fff}.mk button.A.on{background:#B3141B;border-color:#B3141B;color:#fff}.mk button.L.on{background:#1f4e8c;border-color:#1f4e8c;color:#fff}.mk button.T.on{background:#FFD200;border-color:#e0b800;color:#1A1414}
+.mrow{display:grid;grid-template-columns:1fr repeat(var(--n),56px);gap:4px;align-items:center;padding:6px 0;border-bottom:1px solid #f1e9e3;font-size:13px}
+.mrow input{padding:7px 4px;text-align:center;font-size:14px;margin:0}.mrow input.bad{border-color:#B3141B;background:#fff3f3}.mrow input.low{color:#B3141B;font-weight:800}
+.mhead{font-size:10.5px;color:#7a6e6b;font-weight:700;text-align:center}
+body.more .wrap.pull,body.more .top{display:none}
+.morefr{position:fixed;left:0;right:0;top:0;bottom:calc(62px + env(safe-area-inset-bottom));width:100%;height:calc(100% - 62px - env(safe-area-inset-bottom));border:0;background:#F6F2EE;z-index:4}
+</style>
+</head>
+<body>
+<div id="app"><div class="wrap"><div class="card muted">Loading…</div></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="pub.js"></script>
+<script src="teacher.js"></script>
+</body>
+</html>

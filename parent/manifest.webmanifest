@@ -1,0 +1,42 @@
+{
+  "name": "CCDS Khagaul — Parent App",
+  "short_name": "CCDS Parents",
+  "start_url": "/parent/",
+  "scope": "/parent/",
+  "display": "standalone",
+  "background_color": "#F6F2EE",
+  "theme_color": "#B3141B",
+  "icons": [
+    {
+      "src": "/parent/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/parent/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/parent/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/parent/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/parent/",
+  "description": "Fees, attendance, homework, results, notices and photos for parents of CCDS Khagaul.",
+  "orientation": "portrait",
+  "lang": "en-IN",
+  "categories": [
+    "education"
+  ]
+}

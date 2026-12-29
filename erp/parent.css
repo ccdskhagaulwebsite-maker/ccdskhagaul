@@ -1,0 +1,29 @@
+/* Parent app (approved design "Parent app home", phone 390 wide). */
+body.pa{padding-bottom:78px}
+.top{background:linear-gradient(135deg,#B3141B,#8f1016);color:#fff;padding:14px 16px 56px;border-radius:0 0 26px 26px}
+.top .row{gap:10px}.top img.lg{width:38px;height:38px;background:#fff;border-radius:50%;padding:2px}
+.top .hi{font:800 18px Montserrat,sans-serif;margin-top:10px}.top .sub{font-size:12.5px;opacity:.85}
+.kids{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:2px}
+.kid{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:99px;padding:5px 12px 5px 5px;font:700 13px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.kid.on{background:#fff;color:#B3141B}.kid i{width:28px;height:28px;border-radius:50%;background:#FFD200;color:#1A1414;display:inline-flex;align-items:center;justify-content:center;font:900 11px Montserrat,sans-serif;font-style:normal;background-size:cover;background-position:center}
+.pull{margin-top:-44px}
+.fee{background:#1A1414;color:#fff;border-radius:20px;padding:16px;box-shadow:0 10px 24px rgba(26,20,20,.22)}
+.fee .big{color:#FFD200}.fee .muted{color:#c9bfba}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.tl{background:#fff;border-radius:16px;padding:10px 4px;text-align:center;font:700 11.5px Inter,sans-serif;cursor:pointer;border:0;color:#1A1414;box-shadow:0 1px 2px rgba(26,20,20,.05)}
+.tl b{display:block;font-size:20px;margin-bottom:2px}
+.nav{position:fixed;left:0;right:0;bottom:0;background:#fff;display:flex;border-top:1px solid #eee5df;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
+.nav button{flex:1;border:0;background:none;font:700 11px Inter,sans-serif;color:#7a6e6b;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;padding:4px 0}
+.nav button span{font-size:20px;line-height:1}.nav button.on{color:#B3141B}
+.post{border-left:4px solid #e0d5ce}.post.hw{border-left-color:#B3141B}.post.note{border-left-color:#1f4e8c}.post.video{border-left-color:#6b2fb3}.post.link{border-left-color:#1d6b3a}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px}.chip{border:0;background:#fff;border-radius:99px;padding:7px 13px;font:700 12.5px Inter,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 1px 2px rgba(26,20,20,.06)}.chip.on{background:#B3141B;color:#fff}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:10px}
+.bub{max-width:86%;padding:8px 12px;border-radius:14px;margin:6px 0;font-size:14px}.bub.me{background:#fde8e9;margin-left:auto}.bub.them{background:#f1ebe6}
+.timer{position:sticky;top:0;z-index:4;background:#1A1414;color:#FFD200;font:900 18px Montserrat,sans-serif;text-align:center;padding:10px;border-radius:0 0 14px 14px}
+.q{margin-top:12px}.q .opt{display:flex;gap:10px;align-items:center;border:1.5px solid #e6dcd5;border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer;color:#1A1414;font-size:14.5px}.q .opt input{width:20px;height:20px;margin:0;accent-color:#B3141B;flex:none}.q .opt.on{border-color:#B3141B;background:#fff6f6}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}.cal div{aspect-ratio:1;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;background:#f6f2ee}
+.cal .P{background:#e3f5e9;color:#1d6b3a}.cal .A{background:#fde4e4;color:#8f1016}.cal .L{background:#e1edfa;color:#1f4e8c}.cal .T{background:#fff4c7;color:#7a5600}.cal .h{background:none;color:#7a6e6b;font-size:11px}
+.tt{width:100%;border-collapse:collapse;font-size:12px}.tt td,.tt th{border:1px solid #f1e9e3;padding:5px 3px;text-align:center}.tt th{background:#fbf8f6}.tt .today{background:#fff4c7}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1A1414;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:9;max-width:90%}#toast.on{opacity:1}
+.pgal{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}.pgal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#f1ebe6;cursor:pointer;display:block}
+.lbox{position:fixed;inset:0;background:rgba(10,8,8,.92);z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}.lbox img{max-width:100%;max-height:75vh;border-radius:10px}.lbox .btn{min-width:160px;text-align:center}

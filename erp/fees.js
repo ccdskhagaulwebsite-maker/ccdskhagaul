@@ -1,0 +1,600 @@
+/* CCDS ERP — fee screens: collect & record (v2), fee structure, day book (4 views), demand register, defaulters, student ledger. */
+(function () {
+  'use strict';
+  var E = window.ERP;
+  if (!E) return;
+  var S = E.S, api = E.api, esc = E.esc, $ = E.$, $$ = E.$$, rs = E.rs, can = E.can, toast = E.toast, busy = E.busy, MONTHS = E.MONTHS, VIEWS = E.VIEWS;
+  var MODES = [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Cheque', 'Cheque'], ['Bank', 'Bank / NEFT'], ['App', 'App proof'], ['Salary', 'Salary deduction']];
+
+  function L() { return S.boot.lookups; }
+  function head(name) { return L().feeHeads.filter(function (h) { return h.name === name; })[0]; }
+  function clsName(id) { var c = L().classes.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; }
+  function secName(id) { var c = L().sections.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; }
+  function streamsOf(c) { return String((c && c.stream) || '').split(/[,/]/).map(function (x) { return x.trim(); }).filter(String); }
+  function sessionNow() { return S.boot.settings.currentSession || ''; }
+  function opt(list, cur, blank) { return (blank != null ? '<option value="">' + esc(blank) + '</option>' : '') + list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
+  function classOpts(cur, blank) { return opt(L().classes.map(function (c) { return [c.id, c.name]; }), cur, blank); }
+  function sectionOpts(classId, cur, blank) { return opt(L().sections.filter(function (x) { return !classId || x.classId === classId; }).map(function (x) { return [x.id, (classId ? '' : clsName(x.classId) + '-') + x.name]; }), cur, blank); }
+  function groupOpts(cur, blank) { return opt(L().feeGroups.map(function (g) { return [g.id, g.name]; }), cur, blank); }
+  function today() { return E.today(); }
+  function words(n) {
+    n = Math.round(Number(n) || 0);
+    var a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    var b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    function two(x) { return x < 20 ? a[x] : b[Math.floor(x / 10)] + (x % 10 ? '-' + a[x % 10] : ''); }
+    function three(x) { return (x >= 100 ? a[Math.floor(x / 100)] + ' Hundred' + (x % 100 ? ' ' : '') : '') + (x % 100 ? two(x % 100) : ''); }
+    if (!n) return 'Zero';
+    var out = [], cr = Math.floor(n / 1e7), la = Math.floor(n / 1e5) % 100, th = Math.floor(n / 1000) % 100, rest = n % 1000;
+    if (cr) out.push(three(cr) + ' Crore'); if (la) out.push(two(la) + ' Lakh'); if (th) out.push(two(th) + ' Thousand'); if (rest) out.push(three(rest));
+    return out.join(' ');
+  }
+  E.words = words;
+
+  /** A small form in a modal. fields: [[name, label, type, value]] → Promise(values|null) */
+  function askBox(title, intro, fields, okLabel) {
+    return new Promise(function (resolve) {
+      var m = document.createElement('div');
+      m.className = 'modal';
+      m.innerHTML = '<form class="card grid" role="dialog" aria-modal="true" style="gap:12px"><h2 style="margin:0">' + esc(title) + '</h2>' + (intro ? '<div class="small">' + intro + '</div>' : '') +
+        fields.map(function (f) { return '<label>' + esc(f[1]) + (f[2] === 'textarea' ? '<textarea name="' + f[0] + '" rows="3">' + esc(f[3] || '') + '</textarea>' : '<input name="' + f[0] + '" type="' + (f[2] || 'text') + '" value="' + esc(f[3] == null ? '' : f[3]) + '">') + '</label>'; }).join('') +
+        '<div class="err" data-e></div><div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-a="no">Go back</button><button class="btn primary">' + esc(okLabel || 'Save') + '</button></div></form>';
+      document.body.appendChild(m);
+      var f = $('form', m);
+      var first = $('input,textarea', f); if (first) first.focus();
+      $('[data-a=no]', m).onclick = function () { m.remove(); resolve(null); };
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var out = {}; fields.forEach(function (fd) { out[fd[0]] = f[fd[0]].value.trim(); });
+        var miss = fields.filter(function (fd) { return fd[4] !== false && !out[fd[0]]; });
+        if (miss.length) { $('[data-e]', m).textContent = 'Please fill in: ' + miss.map(function (x) { return x[1]; }).join(', '); return; }
+        m.remove(); resolve(out);
+      };
+    });
+  }
+  E.askBox = askBox;
+
+  function dupBox(info) {
+    E.infoBox('Receipt number already used', '<div class="note bad" style="font-size:14px;line-height:1.6"><b>' + esc(info.series) + ' receipt no. ' + esc(info.no) + '</b> is already entered.<br>' +
+      (info.status === 'cancelled' ? 'Marked <b>Cancelled</b> on ' + esc(info.date) + (info.cancelReason ? ' — ' + esc(info.cancelReason) : '') :
+        esc(info.name || '') + '<br>' + rs(info.amount) + ' ' + esc(info.payMode || '') + ' on ' + esc(info.date) + (info.items ? '<br>For: ' + esc(info.items) : '') + (info.enteredBy ? '<br>Entered by ' + esc(info.enteredBy) : '')) +
+      '</div><p class="small muted">Check the number written on the hard copy.</p>');
+  }
+
+  /* =========================================================== Collect & record (v2) */
+  VIEWS.collect = function (v) {
+    if (!can('fees.collect')) { v.innerHTML = '<div class="card">You do not have access to fee collection.</div>'; return; }
+    var st = S.boot.settings;
+    var finePer = Number(st.lateFinePerMonth) || 0;
+    var accts = L().bankAccounts || [];
+    var defAcct = (accts.filter(function (b) { return String(b.isDefault) === 'true' || b.isDefault === true; })[0] || accts[0] || {}).id || '';
+    var C = fresh(S.pickStudent || null);
+    S.pickStudent = null;
+    function fresh(stu) { return { tab: 'student', student: stu, dues: null, pick: {}, amt: {}, extra: [], sales: [], bus: false, busFee: '', busMonths: [], mode: 'Cash', ref: '', bank: defAcct, date: today(), paidOn: '', fineOn: true, fineReason: '', walk: { name: '', mobile: '' }, nums: {} }; }
+    var series = {};
+    function loadSeries() { series = {}; S.boot.series.forEach(function (s) { series[s.id] = s; }); }
+    loadSeries();
+
+    function loadDues() {
+      if (!C.student) { draw(); return; }
+      api('fees.dues', { studentId: C.student.id, asOf: C.paidOn || C.date }).then(function (r) {
+        C.dues = r.ok ? r.data : null; C.duesErr = r.ok ? '' : r.error;
+        if (C.dues) { var keep = {}; Object.keys(C.pick).forEach(function (k) { if (itemByKey(k)) keep[k] = true; }); C.pick = keep; }
+        draw();
+      });
+    }
+    function key(it) { return it.extraId ? 'x:' + it.extraId : it.headId + '|' + it.month; }
+    function itemByKey(k) { return C.dues && C.dues.items.filter(function (i) { return key(i) === k; })[0]; }
+    function openItems() { return C.dues ? C.dues.items.filter(function (i) { return i.balance > 0.005 && i.series !== 'TRANSPORT'; }) : []; }
+
+    function draw() {
+      var isStu = C.tab === 'student';
+      v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Collect &amp; record</h1></div>' +
+        '<div class="seg" role="tablist"><button data-tab="student" class="' + (isStu ? 'on' : '') + '">Student fee</button><button data-tab="walk" class="' + (!isStu ? 'on' : '') + '">Walk-in sale</button></div></section>' +
+        '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:3 1 540px;min-width:0" class="grid">' +
+        (isStu ? studentBlock() : walkBlock()) + (isStu && C.student ? duesBlock() : '') + otherBlock(isStu) + (isStu && C.student ? busBlock() : '') +
+        '</div><aside class="card grid" style="flex:2 1 330px;gap:14px;position:sticky;top:12px">' + payBlock(isStu) + '</aside></div>';
+      wire();
+    }
+
+    function studentBlock() {
+      if (!C.student) return '<section class="card"><h2>Find the student</h2><input id="sq" placeholder="Admission no., name or parent’s mobile" autocomplete="off"><div id="sr" style="margin-top:8px"></div></section>';
+      var s = C.student, d = C.dues;
+      var conc = d && d.items.some(function (i) { return i.concession > 0; });
+      return '<section class="card row" style="justify-content:space-between"><div class="row"><div class="avatar" style="background:var(--ground);color:var(--red);width:56px;height:56px;border-radius:16px">' + esc(E.initials(s.name)) + '</div><div><div style="font-size:19px;font-weight:800">' + esc(s.name) + '</div><div class="muted small">' + esc((s.className || clsName(s.classId)) + (s.section ? '-' + s.section : '')) + ' · Adm. No. ' + esc(s.admissionNo) + ' · ' + esc(s.fatherName || '') + ' · ' + esc(s.mobile || '') + '</div>' +
+        (d ? '<div class="row small" style="gap:8px;margin-top:6px"><span class="pill ' + (d.totals.dueNow > 0 ? 'r' : 'g') + '">Due now ' + rs(d.totals.dueNow) + '</span><span class="pill">Session balance ' + rs(d.totals.outstanding) + '</span>' + (d.totals.lateMonths ? '<span class="pill y">' + d.totals.lateMonths + ' month(s) late</span>' : '') + (conc ? '<span class="pill b">Concession on profile</span>' : '') + '</div>' : '') +
+        '</div></div><div class="row"><a class="btn small" href="#/ledger?id=' + encodeURIComponent(s.id) + '">Ledger</a><button class="btn small" id="chg">Change student</button></div></section>';
+    }
+    function walkBlock() {
+      return '<section class="card grid g2"><label>Buyer name<input id="wn" value="' + esc(C.walk.name) + '" placeholder="Parent buying a prospectus"></label><label>Mobile<input id="wm" value="' + esc(C.walk.mobile) + '" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></label><div class="muted small" style="grid-column:1/-1">Walk-in sales go in the School receipt book.</div></section>';
+    }
+    function duesBlock() {
+      if (C.duesErr) return '<section class="card note bad">' + esc(C.duesErr) + '</section>';
+      if (!C.dues) return '<section class="card muted">Loading dues…</section>';
+      var items = openItems();
+      if (!C.dues.items.length) return '<section class="card"><h2>School fees</h2><p class="muted small" style="margin:0">No fee structure is set for this student’s class and fee group yet (Fees ▸ Fee structure).</p></section>';
+      if (!items.length) return '<section class="card"><h2>School fees</h2><div class="note ok">All school fees for ' + esc(C.dues.session) + ' are paid.</div></section>';
+      var monthly = {}, single = [];
+      items.forEach(function (i) { if (i.single || i.extraId) single.push(i); else (monthly[i.headName] = monthly[i.headName] || []).push(i); });
+      var canPart = can('fees.partial', 'edit');
+      var html = '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">School fees due</h2><div class="row small"><button class="btn small" id="selnow">Select all due now</button><button class="btn small" id="selnone">Clear</button></div></div>';
+      Object.keys(monthly).forEach(function (h) {
+        html += '<div style="margin-top:14px"><div class="small" style="font-weight:700;margin-bottom:6px">' + esc(h) + '</div><div class="months">' + monthly[h].map(function (i) {
+          var k = key(i), on = !!C.pick[k];
+          return '<button data-k="' + esc(k) + '" class="' + (on ? 'on' : '') + '" title="' + esc(i.month + ' — ' + rs(i.balance) + (i.concession ? ' after concession ' + rs(i.concession) : '') + (i.overdue ? ' — late' : '')) + '" style="' + (i.overdue && !on ? 'border-color:#e8a9ab;background:#fff5f5' : '') + '">' + esc(i.month) + '<br><span style="font-size:11px;font-weight:600">' + rs(i.balance) + '</span></button>';
+        }).join('') + '</div></div>';
+      });
+      if (single.length) {
+        html += '<div class="tablebox" style="margin-top:14px"><table><tbody>' + single.map(function (i) {
+          var k = key(i), on = !!C.pick[k];
+          return '<tr><td style="width:36px"><input type="checkbox" data-k="' + esc(k) + '"' + (on ? ' checked' : '') + ' style="width:auto" aria-label="' + esc(i.headName) + '"></td><td>' + esc(i.headName) + (i.concession ? ' <span class="pill b">concession ' + rs(i.concession) + '</span>' : '') + (i.overdue ? ' <span class="pill r">late</span>' : '') + '<div class="muted small">Due ' + esc(i.month) + '</div></td><td style="text-align:right;font-weight:700">' + rs(i.balance) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      }
+      var sel = selectedLines();
+      if (canPart && sel.length) {
+        html += '<details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:700">Part payment (Principal / VP only)</summary><div class="grid g3" style="margin-top:8px">' + sel.map(function (l) { return '<label>' + esc(l.label) + ' — due ' + rs(l.due) + '<input type="number" min="0" data-amt="' + esc(l.k) + '" value="' + esc(C.amt[l.k] != null ? C.amt[l.k] : '') + '" placeholder="' + l.due + '"></label>'; }).join('') + '</div></details>';
+      }
+      return html + '</section>';
+    }
+    /** Selected dues grouped into receipt lines: monthly heads → one line with months; single items one each. */
+    function selectedLines() {
+      var lines = [], byHead = {};
+      Object.keys(C.pick).forEach(function (k) {
+        var i = itemByKey(k); if (!i) return;
+        var amount = i.paid > 0 ? i.balance : i.amount, conc = i.paid > 0 ? 0 : i.concession;
+        if (i.single || i.extraId) { lines.push({ k: k, headId: i.headId, label: i.headName, amount: amount, concession: conc, due: i.balance }); return; }
+        var g = byHead[i.headId] = byHead[i.headId] || { k: 'h:' + i.headId, headId: i.headId, label: i.headName, months: [], amount: 0, concession: 0, due: 0, late: 0 };
+        g.months.push(i.month); g.amount += amount; g.concession += conc; g.due += i.balance; if (i.overdue) g.late++;
+      });
+      Object.keys(byHead).forEach(function (h) { var g = byHead[h]; g.months.sort(function (a, b) { return MONTHS.indexOf(a) - MONTHS.indexOf(b); }); g.label += ' (' + g.months.join(', ') + ')'; lines.push(g); });
+      lines.forEach(function (l) { if (C.amt[l.k] != null && C.amt[l.k] !== '') { l.part = Number(C.amt[l.k]); } });
+      return lines;
+    }
+    function lateFine() {
+      var tu = head('Tuition fee'); if (!tu || !finePer) return 0;
+      var late = 0; Object.keys(C.pick).forEach(function (k) { var i = itemByKey(k); if (i && i.headId === tu.id && i.overdue && !i.single) late++; });
+      return late * finePer;
+    }
+    function otherBlock(isStu) {
+      var misc = L().feeHeads.filter(function (h) { return h.series === 'SCHOOL' && ['Misc charge', 'TC fee', 'Conduct certificate fee', 'Registration fee', 'Previous dues'].indexOf(h.name) >= 0; });
+      return '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">' + (isStu ? 'Other charges &amp; sales' : 'Items sold') + '</h2><span class="pill y">SCHOOL BOOK</span></div>' +
+        '<div class="tablebox" style="margin-top:10px"><table class="lines"><tbody>' +
+        C.extra.map(function (l, i) { return '<tr><td><select data-x="h" data-i="' + i + '">' + opt(misc.map(function (h) { return [h.id, h.name]; }), l.headId) + '</select></td><td style="width:140px"><input type="number" min="0" data-x="a" data-i="' + i + '" value="' + esc(l.amount) + '" placeholder="₹"></td><td style="width:44px"><button class="btn small" data-x="del" data-i="' + i + '" aria-label="Remove">✕</button></td></tr>'; }).join('') +
+        C.sales.map(function (l, i) { return '<tr><td>' + esc(l.name) + ' <span class="muted small">@ ' + rs(l.price) + '</span></td><td style="width:140px"><input type="number" min="1" data-s="q" data-i="' + i + '" value="' + esc(l.qty) + '" aria-label="Quantity"></td><td style="width:44px"><button class="btn small" data-s="del" data-i="' + i + '" aria-label="Remove">✕</button></td></tr>'; }).join('') +
+        '</tbody></table></div><div class="row" style="margin-top:8px">' +
+        L().saleItems.map(function (it) { return '<button class="btn small" data-sale="' + esc(it.id) + '">+ ' + esc(it.name) + ' ' + rs(it.price) + '</button>'; }).join('') +
+        (isStu ? '<button class="btn small" id="addx">+ Other charge (TC fee, misc …)</button>' : '') + '</div></section>';
+    }
+    function busBlock() {
+      var slab = C.student.transportSlabId ? L().transportSlabs.filter(function (x) { return x.id === C.student.transportSlabId; })[0] : null;
+      return '<section class="card"><div class="row" style="justify-content:space-between"><div class="row"><h2 style="margin:0">Bus / van fee</h2><span class="pill k">TRANSPORT BOOK</span></div><label class="row" style="gap:8px;color:var(--ink)"><input type="checkbox" id="bus" style="width:auto" ' + (C.bus ? 'checked' : '') + '> Collect now</label></div>' +
+        (C.bus ? '<div style="margin-top:12px"><div class="months">' + MONTHS.map(function (m) { return '<button data-bm="' + m + '" class="' + (C.busMonths.indexOf(m) >= 0 ? 'on' : '') + '">' + m + '</button>'; }).join('') + '</div><label style="margin-top:10px;max-width:260px">Monthly bus fee (₹)<input id="bf" type="number" min="0" value="' + esc(C.busFee) + '"></label><div class="muted small" style="margin-top:4px">' + (slab ? 'Slab: ' + esc(slab.name) : 'No distance slab on this student’s profile yet.') + ' · separate receipt</div></div>' : '') + '</section>';
+    }
+    function totals() {
+      var t = { school: 0, bus: 0 };
+      selectedLines().forEach(function (l) { t.school += l.part != null ? l.part : (l.amount - l.concession); });
+      if (C.fineOn) t.school += lateFine();
+      C.extra.forEach(function (l) { t.school += Number(l.amount) || 0; });
+      C.sales.forEach(function (l) { t.school += (Number(l.price) || 0) * (Number(l.qty) || 0); });
+      if (C.bus) t.bus = (Number(C.busFee) || 0) * C.busMonths.length;
+      return t;
+    }
+    function payBlock(isStu) {
+      var t = totals(), fine = isStu ? lateFine() : 0;
+      var noField = function (id, s, label) {
+        return s.mode === 'printed' ? '<div class="small"><b>' + label + '</b><br>Number given automatically: ' + s.nextExpected + '</div>' :
+          '<label>' + label + ' no.<input id="' + id + 'n" type="number" value="' + esc(C.nums[id + 'n'] != null ? C.nums[id + 'n'] : s.nextExpected) + '"></label><label>Book no.<input id="' + id + 'b" value="' + esc(C.nums[id + 'b'] || '') + '"></label>';
+      };
+      var modes = MODES.filter(function (m) { return isStu || m[0] !== 'Salary'; });
+      return '<h2 style="margin:0">Payment</h2>' +
+        '<div class="grid" style="grid-template-columns:1fr 1fr;gap:8px"><label>Receipt date<input type="date" id="dt" value="' + esc(C.date) + '"></label>' + (isStu ? '<label>Paid on <span class="muted">(if earlier)</span><input type="date" id="po" value="' + esc(C.paidOn) + '" max="' + esc(C.date) + '"></label>' : '') + '</div>' +
+        (isStu && C.paidOn ? '<div class="note small">Money received on ' + esc(C.paidOn) + ' — late fine is worked out as of that day.</div>' : '') +
+        (fine ? '<div class="note' + (C.fineOn ? '' : ' bad') + ' small row" style="justify-content:space-between"><span>Late fine ' + rs(fine) + ' (' + (fine / finePer) + ' late month' + (fine / finePer > 1 ? 's' : '') + ')' + (C.fineOn ? '' : ' — removed: ' + esc(C.fineReason)) + '</span><button class="btn small" id="finetog">' + (C.fineOn ? 'Remove fine' : 'Add back') + '</button></div>' : '') +
+        '<div class="modes">' + modes.map(function (m) { return '<button data-mode="' + m[0] + '" class="' + (C.mode === m[0] ? 'on' : '') + '">' + esc(m[1]) + '</button>'; }).join('') + '</div>' +
+        (C.mode !== 'Cash' ? '<label>' + (C.mode === 'Cheque' ? 'Cheque no. and bank' : C.mode === 'Salary' ? 'Staff name and salary month' : 'Transaction / reference no.') + '<input id="ref" value="' + esc(C.ref) + '"></label>' : '') +
+        (C.mode !== 'Cash' && C.mode !== 'Salary' && accts.length ? '<label>Money went to<select id="bank">' + opt(accts.map(function (b) { return [b.id, b.name + (b.last4 ? ' ••' + b.last4 : '')]; }), C.bank) + '</select></label>' : '') +
+        '<div style="background:#FFF8DB;border-radius:16px;padding:14px" class="grid"><div class="small"><b>Handwritten receipt numbers</b></div><div class="grid" style="grid-template-columns:1.4fr 1fr;gap:8px">' +
+        noField('rs', series.SCHOOL, 'School receipt') + (isStu && C.bus ? noField('rt', series.TRANSPORT, 'Transport receipt') : '') + '</div><div id="nchk" class="small muted">Next number in each book is filled in. The ERP warns on a skip or a repeat.</div></div>' +
+        '<div class="grid" style="gap:6px"><div class="row" style="justify-content:space-between"><span class="muted">School receipt</span><b>' + rs(t.school) + '</b></div>' + (C.bus ? '<div class="row" style="justify-content:space-between"><span class="muted">Transport receipt</span><b>' + rs(t.bus) + '</b></div>' : '') +
+        '<div class="row" style="justify-content:space-between;border-top:1px dashed var(--line);padding-top:10px"><span>Total received</span><b style="font-size:28px">' + rs(t.school + t.bus) + '</b></div><div class="muted small" style="text-align:right">' + esc(words(t.school + t.bus)) + ' Rupees only</div></div>' +
+        '<div class="err" id="perr"></div><button class="btn primary" id="save" style="padding:14px">Save entry</button><div class="muted small">Goes to the day book of the receipt date for the accountant to verify.</div>';
+    }
+
+    function wire() {
+      $$('[data-tab]', v).forEach(function (b) { b.onclick = function () { C.tab = b.getAttribute('data-tab'); draw(); }; });
+      var sq = $('#sq', v);
+      if (sq) {
+        sq.focus(); var t;
+        sq.oninput = function () {
+          clearTimeout(t);
+          t = setTimeout(function () {
+            if (sq.value.trim().length < 2) { $('#sr', v).innerHTML = ''; return; }
+            api('students.search', { q: sq.value.trim() }).then(function (r) {
+              if (!r.ok) return;
+              $('#sr', v).innerHTML = r.data.length ? r.data.map(function (s) { return '<button class="btn" style="width:100%;justify-content:flex-start;margin-top:6px" data-pick="' + esc(s.id) + '"><b>' + esc(s.admissionNo) + '</b> ' + esc(s.name) + ' <span class="muted small">' + esc(s.className + (s.section ? '-' + s.section : '')) + ' · ' + esc(s.mobile || '') + '</span></button>'; }).join('') : '<div class="muted small">No student found.</div>';
+              $$('[data-pick]', v).forEach(function (b) { b.onclick = function () { C = fresh(r.data.filter(function (x) { return x.id === b.getAttribute('data-pick'); })[0]); loadDues(); }; });
+            });
+          }, 250);
+        };
+      }
+      var chg = $('#chg', v); if (chg) chg.onclick = function () { C = fresh(null); draw(); };
+      $$('[data-k]', v).forEach(function (el) {
+        var fn = function () { var k = el.getAttribute('data-k'); if (C.pick[k]) delete C.pick[k]; else C.pick[k] = true; draw(); };
+        if (el.tagName === 'INPUT') el.onchange = fn; else el.onclick = fn;
+      });
+      var sn = $('#selnow', v); if (sn) sn.onclick = function () { var now = new Date(C.paidOn || C.date); openItems().forEach(function (i) { if (new Date(i.dueDate) <= new Date(now.getFullYear(), now.getMonth() + 1, 0) || i.overdue) C.pick[key(i)] = true; }); draw(); };
+      var nn = $('#selnone', v); if (nn) nn.onclick = function () { C.pick = {}; C.amt = {}; draw(); };
+      $$('[data-amt]', v).forEach(function (el) { el.onchange = function () { C.amt[el.getAttribute('data-amt')] = el.value; draw(); }; });
+      $$('[data-bm]', v).forEach(function (b) { b.onclick = function () { tog(C.busMonths, b.getAttribute('data-bm')); draw(); }; });
+      bind('#bf', function (x) { C.busFee = x; });
+      bind('#ref', function (x) { C.ref = x; }, true);
+      bind('#wn', function (x) { C.walk.name = x; }, true);
+      bind('#wm', function (x) { C.walk.mobile = x; }, true);
+      var bank = $('#bank', v); if (bank) bank.onchange = function () { C.bank = bank.value; };
+      var dt = $('#dt', v); if (dt) dt.onchange = function () { C.date = dt.value || today(); if (C.paidOn && C.paidOn > C.date) C.paidOn = ''; loadDues(); };
+      var po = $('#po', v); if (po) po.onchange = function () { C.paidOn = po.value && po.value < C.date ? po.value : ''; loadDues(); };
+      var ft = $('#finetog', v);
+      if (ft) ft.onclick = function () {
+        if (!C.fineOn) { C.fineOn = true; C.fineReason = ''; draw(); return; }
+        askBox('Remove the late fine', 'The fine is due as per school rules. Give the reason for removing it — it is recorded with your name.', [['r', 'Reason', 'text', '']], 'Remove fine').then(function (x) { if (x) { C.fineOn = false; C.fineReason = x.r; draw(); } });
+      };
+      var bus = $('#bus', v); if (bus) bus.onchange = function () {
+        C.bus = bus.checked;
+        if (C.bus && !C.busFee && C.student.transportSlabId) { var sl = L().transportSlabs.filter(function (x) { return x.id === C.student.transportSlabId; })[0]; if (sl) C.busFee = String(sl.monthlyFee); }
+        draw();
+      };
+      $$('[data-sale]', v).forEach(function (b) { b.onclick = function () { var it = L().saleItems.filter(function (x) { return x.id === b.getAttribute('data-sale'); })[0]; C.sales.push({ name: it.name, price: Number(it.price) || 0, qty: 1 }); draw(); }; });
+      var addx = $('#addx', v); if (addx) addx.onclick = function () { var h = head('Misc charge') || head('TC fee'); C.extra.push({ headId: h ? h.id : '', amount: '' }); draw(); };
+      $$('[data-x]', v).forEach(function (el) {
+        var i = Number(el.getAttribute('data-i')), k = el.getAttribute('data-x');
+        if (k === 'del') el.onclick = function () { C.extra.splice(i, 1); draw(); };
+        else el.onchange = function () {
+          C.extra[i][k === 'h' ? 'headId' : 'amount'] = el.value;
+          if (k === 'h' && !C.extra[i].amount) { var hn = (L().feeHeads.filter(function (h) { return h.id === el.value; })[0] || {}).name; if (hn === 'TC fee') C.extra[i].amount = st.tcFee || ''; if (hn === 'Conduct certificate fee') C.extra[i].amount = st.conductCertificateFee || ''; }
+          draw();
+        };
+      });
+      $$('[data-s]', v).forEach(function (el) { var i = Number(el.getAttribute('data-i')); if (el.getAttribute('data-s') === 'del') el.onclick = function () { C.sales.splice(i, 1); draw(); }; else el.onchange = function () { C.sales[i].qty = el.value; draw(); }; });
+      $$('[data-mode]', v).forEach(function (b) { b.onclick = function () { C.mode = b.getAttribute('data-mode'); draw(); }; });
+      ['rsn', 'rsb', 'rtn', 'rtb'].forEach(function (id) { var el = $('#' + id, v); if (el) el.oninput = function () { C.nums[id] = el.value; }; });
+      ['rs', 'rt'].forEach(function (id) {
+        var inp = $('#' + id + 'n', v);
+        if (inp) inp.onchange = function () {
+          api('receipts.checkNo', { series: id === 'rs' ? 'SCHOOL' : 'TRANSPORT', no: inp.value }).then(function (r) {
+            var n = $('#nchk', v);
+            if (!r.ok && r.code === 'duplicate_receipt') { n.className = 'small note bad'; n.textContent = r.error; return; }
+            n.className = 'small note ' + (!r.ok ? 'bad' : r.data.problem === 'gap' ? '' : 'ok');
+            n.textContent = !r.ok ? r.error : r.data.problem ? r.data.message : 'Number ' + inp.value + ' is the next in the book.';
+          });
+        };
+      });
+      $('#save', v).onclick = function () { save({}); };
+    }
+    function bind(sel, fn, noRedraw) { var el = $(sel, v); if (!el) return; el.oninput = function () { fn(el.value); }; if (!noRedraw) el.onchange = function () { fn(el.value); draw(); }; }
+    function tog(arr, m) { var i = arr.indexOf(m); if (i >= 0) arr.splice(i, 1); else arr.push(m); arr.sort(function (a, b) { return MONTHS.indexOf(a) - MONTHS.indexOf(b); }); }
+    function val(sel) { var el = $(sel, v); return el ? el.value : ''; }
+
+    function payload(o) {
+      var isStu = C.tab === 'student';
+      var p = { payMode: C.mode, payRef: C.ref, source: 'counter', date: C.date, confirmGap: !!o.confirmGap };
+      if (C.mode !== 'Cash' && C.mode !== 'Salary' && C.bank) p.bankAccountId = C.bank;
+      if (isStu) { if (!C.student) throw new Error('Choose the student first.'); p.studentId = C.student.id; if (C.paidOn) p.paidOn = C.paidOn; }
+      else { p.payerName = C.walk.name.trim(); p.payerMobile = C.walk.mobile.trim(); }
+      var lines = [];
+      selectedLines().forEach(function (l) {
+        var line = { headId: l.headId, amount: l.amount, concession: l.concession };
+        if (l.months) line.months = l.months.slice();
+        if (l.part != null) { if (!(l.part > 0)) throw new Error('Enter the part amount for ' + l.label + '.'); line.amount = l.part; line.concession = 0; }
+        lines.push(line);
+      });
+      var fine = isStu ? lateFine() : 0;
+      if (fine && C.fineOn) lines.push({ headId: C.dues.lateFineHeadId, amount: fine });
+      if (fine && !C.fineOn) p.fineWaiveReason = C.fineReason;
+      if (o.fineWaiveReason) p.fineWaiveReason = o.fineWaiveReason;
+      C.extra.forEach(function (l) { if (!(Number(l.amount) > 0)) throw new Error('Enter the amount for each other charge.'); lines.push({ headId: l.headId, amount: Number(l.amount) }); });
+      var sale = head('Sale item');
+      C.sales.forEach(function (l) { if (!(Number(l.qty) > 0)) throw new Error('Quantity must be at least 1.'); lines.push({ headId: sale.id, headName: l.name, qty: Number(l.qty), amount: l.price * Number(l.qty) }); });
+      if (lines.length) p.school = { no: val('#rsn'), bookNo: val('#rsb'), lines: lines };
+      if (isStu && C.bus) {
+        if (!C.busMonths.length) throw new Error('Choose the bus months.');
+        if (!(Number(C.busFee) > 0)) throw new Error('Enter the monthly bus fee.');
+        p.transport = { no: val('#rtn'), bookNo: val('#rtb'), lines: [{ headId: head('Bus / van fee').id, months: C.busMonths.slice(), amount: Number(C.busFee) * C.busMonths.length }] };
+      }
+      if (!p.school && !p.transport) throw new Error('Choose what is being paid: fee months, an item, or bus fee.');
+      return p;
+    }
+    function save(o) {
+      var err = $('#perr', v), btn = $('#save', v);
+      err.textContent = '';
+      var p;
+      try { p = payload(o); } catch (e) { err.textContent = e.message; return; }
+      busy(btn, true, 'Saving…');
+      api('receipts.record', p).then(function (r) {
+        busy(btn, false);
+        if (!r.ok && r.code === 'confirm_gap') { E.confirmBox(r.error, 'Save and continue').then(function (yes) { if (yes) save(Object.assign({}, o, { confirmGap: true })); }); return; }
+        if (!r.ok && r.code === 'duplicate_receipt' && r.info) { dupBox(r.info); err.textContent = r.error; return; }
+        if (!r.ok && r.code === 'fine_due') {
+          askBox('Late fine not collected', esc(r.error), [['r', 'Reason for removing the fine', 'text', '']], 'Save without fine').then(function (x) { if (x) save(Object.assign({}, o, { fineWaiveReason: x.r })); });
+          return;
+        }
+        if (!r.ok) { err.textContent = r.error; return; }
+        var who = C.tab === 'student' ? C.student : null;
+        E.refreshBoot().then(function () {
+          loadSeries();
+          E.infoBox('Entry saved', '<div class="grid" style="gap:8px">' + r.data.receipts.map(function (x) { return '<div class="note ok"><b>' + (x.series === 'SCHOOL' ? 'School' : 'Transport') + ' receipt no. ' + x.no + '</b> — ' + rs(x.amount) + (x.note ? '<br><span class="small">' + esc(x.note) + '</span>' : '') + '</div>'; }).join('') +
+            '<div class="row" style="justify-content:space-between"><span>Total</span><b>' + rs(r.data.total) + '</b></div>' +
+            (who && who.mobile ? '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/91' + esc(who.mobile) + '?text=' + encodeURIComponent('Dear Parent, we have received ' + rs(r.data.total) + ' for ' + who.name + ' (Adm. No. ' + who.admissionNo + '). Receipt no. ' + r.data.receipts.map(function (x) { return (x.series === 'SCHOOL' ? 'S-' : 'T-') + x.no; }).join(', ') + '. Thank you. — CCDS Khagaul') + '">Send WhatsApp confirmation</a>' : '') + '</div>');
+          var keepTab = C.tab; C = fresh(null); C.tab = keepTab; draw();
+        });
+      });
+    }
+    if (C.student) loadDues(); else draw();
+  };
+
+  /* =========================================================== Day book (4 views) */
+  VIEWS.daybook = function (v) {
+    var Q = S.daybookQ || { view: 'book', from: today(), to: today() };
+    S.daybookQ = Q;
+    var VIEWS4 = [['fees', 'Fee receipts'], ['bus', 'Bus receipts'], ['extras', 'Extras (prospectus, diary …)'], ['book', 'Receipt book — everything']];
+    function load() {
+      v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Day book</h1></div><div class="row noprint"><button class="btn" id="xl">Excel</button><button class="btn" onclick="window.print()">Print</button></div></section>' +
+        '<div class="seg noprint" role="tablist" style="flex-wrap:wrap">' + VIEWS4.map(function (x) { return '<button data-v="' + x[0] + '" class="' + (Q.view === x[0] ? 'on' : '') + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
+        '<section class="card grid g4 noprint" style="gap:10px"><label>From<input type="date" id="f1" value="' + esc(Q.from) + '"></label><label>To<input type="date" id="f2" value="' + esc(Q.to) + '"></label>' +
+        '<label>Class<select id="fc">' + classOpts(Q.classId, 'All classes') + '</select></label><label>Section<select id="fs">' + sectionOpts(Q.classId, Q.sectionId, 'All') + '</select></label>' +
+        '<label>Fee group<select id="fg">' + groupOpts(Q.feeGroupId, 'All') + '</select></label><label>Mode<select id="fm">' + opt(MODES.map(function (m) { return [m[0], m[1]]; }), Q.payMode, 'All modes') + '</select></label>' +
+        '<label style="grid-column:span 2">Search<input id="fq" value="' + esc(Q.q || '') + '" placeholder="Receipt no., adm. no., name, mobile, UPI ref"></label><div class="row" style="align-items:flex-end;flex-wrap:nowrap"><button class="btn dark" id="go">Show</button><button class="btn" id="today">Today</button></div></section>' +
+        '<div id="db" class="muted">Loading…</div>';
+      $$('[data-v]', v).forEach(function (b) { b.onclick = function () { Q.view = b.getAttribute('data-v'); load(); }; });
+      $('#fc', v).onchange = function () { Q.classId = this.value; Q.sectionId = ''; $('#fs', v).innerHTML = sectionOpts(Q.classId, '', 'All'); };
+      $('#go', v).onclick = function () { read(); load(); };
+      $('#today', v).onclick = function () { Q.from = Q.to = today(); load(); };
+      $('#fq', v).onkeydown = function (e) { if (e.key === 'Enter') { read(); load(); } };
+      api('daybook.view', clean(Q)).then(function (r) {
+        var box = $('#db', v);
+        if (!r.ok) { box.textContent = r.error; return; }
+        render(box, r.data);
+        $('#xl', v).onclick = function () { excel(r.data); };
+      });
+    }
+    function read() { Q.from = $('#f1', v).value || today(); Q.to = $('#f2', v).value || Q.from; Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.payMode = $('#fm', v).value; Q.q = $('#fq', v).value.trim(); }
+    function clean(q) { var o = {}; Object.keys(q).forEach(function (k) { if (q[k]) o[k] = q[k]; }); return o; }
+    function render(box, d) {
+      var t = d.totals, single = d.from === d.to;
+      box.className = 'grid';
+      var modes = Object.keys(t.byMode).map(function (m) { return esc(m) + ' ' + rs(t.byMode[m]); }).join(' · ') || '—';
+      var html = '<div class="grid g4">' + card('Total', rs(t.amount), t.receipts + (t.receipts === 1 ? ' receipt' : ' receipts') + (t.cancelled ? ' · ' + t.cancelled + ' cancelled' : '')) + card('Cash', rs(t.cash), 'to count') + card('UPI / bank', rs(t.bank), 'check statement') + card('By mode', '', modes) + '</div>';
+      var cols = d.headCols;
+      html += '<section class="card" style="padding:0"><div class="row" style="justify-content:space-between;padding:14px 16px"><h2 style="margin:0">' + esc((VIEWS4.filter(function (x) { return x[0] === d.view; })[0] || [])[1]) + ' · ' + esc(d.from) + (single ? '' : ' to ' + esc(d.to)) + '</h2>' +
+        (single ? (d.verified ? '<span class="pill g">Verified by accountant</span>' : (can('fees.verify', 'edit') && t.receipts ? '<button class="btn dark small noprint" id="ver">Verify this day</button>' : '<span class="pill y">Not verified</span>')) : '') + '</div>';
+      if (!d.rows.length) html += '<p class="muted" style="padding:0 16px 16px">No receipts for these filters.</p>';
+      else html += '<div class="tablebox"><table><thead><tr><th>Book</th><th>No.</th><th>Student / payer</th><th>Class</th><th>Months</th>' + cols.map(function (c) { return '<th style="text-align:right">' + esc(c) + '</th>'; }).join('') + '<th style="text-align:right">Amount</th><th>Mode</th><th>Ref</th><th>By</th></tr></thead><tbody>' +
+        d.rows.map(function (x) {
+          if (x.status === 'missing') return '<tr style="background:#fff1f1"><td>' + (x.series === 'SCHOOL' ? 'School' : 'Bus') + '</td><td><b>' + x.no + '</b></td><td colspan="' + (6 + cols.length) + '" style="color:var(--red-d);font-weight:700">Missing — not entered yet</td></tr>';
+          var canc = x.status === 'cancelled';
+          return '<tr' + (canc ? ' style="color:var(--mute)"' : '') + '><td>' + (x.series === 'SCHOOL' ? 'School' : 'Bus') + '</td><td><b>' + x.no + '</b>' + (x.paidOn ? '<div class="small muted">paid ' + esc(x.paidOn) + '</div>' : '') + '</td><td>' + (canc ? '<s>' + esc(x.name || '') + '</s> <span class="pill">Cancelled</span><div class="small">' + esc(x.reason) + '</div>' : esc(x.name || '') + (x.admissionNo ? '<div class="small muted">' + esc(x.admissionNo) + '</div>' : '')) + '</td><td>' + esc(x.className + (x.section ? '-' + x.section : '')) + '</td><td class="small">' + esc((x.months || []).join(', ')) + '</td>' +
+            cols.map(function (c) { return '<td style="text-align:right">' + (x.byHead[c] ? rs(x.byHead[c]) : '') + '</td>'; }).join('') + '<td style="text-align:right;font-weight:700">' + rs(x.amount) + (x.fineWaiveReason ? '<div class="small" style="color:var(--red-d)">fine removed: ' + esc(x.fineWaiveReason) + '</div>' : '') + '</td><td>' + esc(x.payMode) + '</td><td class="small">' + esc(x.payRef || '') + '</td><td class="small">' + esc(x.user || '') + '</td></tr>';
+        }).join('') + '</tbody><tfoot><tr style="font-weight:800"><td colspan="5">Total</td>' + cols.map(function (c) { return '<td style="text-align:right">' + rs(t.byHead[c] || 0) + '</td>'; }).join('') + '<td style="text-align:right">' + rs(t.amount) + '</td><td colspan="3"></td></tr></tfoot></table></div>';
+      html += '</section>';
+      var users = Object.keys(t.byUser);
+      if (users.length) html += '<section class="card"><h2>Collected by</h2><div class="tablebox"><table><thead><tr><th>User</th>' + Object.keys(t.byMode).map(function (m) { return '<th style="text-align:right">' + esc(m) + '</th>'; }).join('') + '<th style="text-align:right">Total</th></tr></thead><tbody>' + users.map(function (u) { return '<tr><td>' + esc(u) + '</td>' + Object.keys(t.byMode).map(function (m) { return '<td style="text-align:right">' + (t.byUser[u][m] ? rs(t.byUser[u][m]) : '') + '</td>'; }).join('') + '<td style="text-align:right;font-weight:700">' + rs(t.byUser[u].total) + '</td></tr>'; }).join('') + '</tbody></table></div></section>';
+      box.innerHTML = html;
+      var ver = $('#ver', v);
+      if (ver) ver.onclick = function () {
+        askBox('Verify ' + d.from, 'Cash counted ' + rs(t.cash) + ' and UPI / bank ' + rs(t.bank) + ' as per this day book. After verifying, only the Principal or VP can cancel a receipt of this day.', [['note', 'Note (bank deposit slip no. etc.)', 'text', '', false]], 'Verify day').then(function (x) {
+          if (!x) return;
+          api('daybook.verify', { date: d.from, note: x.note }).then(function (r) { toast(r.ok ? 'Day verified' : r.error); if (r.ok) load(); });
+        });
+      };
+    }
+    function card(l, val, sub) { return '<div class="card"><div class="muted small">' + l + '</div>' + (val ? '<div style="font-size:22px;font-weight:800;margin-top:4px">' + val + '</div>' : '') + '<div class="small muted" style="margin-top:2px">' + sub + '</div></div>'; }
+    function excel(d) {
+      var cols = ['Book', 'Receipt no.', 'Date', 'Paid on', 'Adm. no.', 'Name', 'Class', 'Months'].concat(d.headCols, ['Amount', 'Mode', 'Reference', 'Entered by', 'Status']);
+      var rows = d.rows.map(function (x) { return [x.series, x.no, x.date || '', x.paidOn || '', x.admissionNo || '', x.name || '', (x.className || '') + (x.section ? '-' + x.section : ''), (x.months || []).join(' ')].concat(d.headCols.map(function (c) { return (x.byHead || {})[c] || ''; }), [x.amount, x.payMode || '', x.payRef || '', x.user || '', x.status]); });
+      E.downloadCsv('daybook-' + d.view + '-' + d.from + (d.to !== d.from ? '-to-' + d.to : '') + '.csv', [cols].concat(rows));
+    }
+    load();
+  };
+
+  E.downloadCsv = function (name, rows) {
+    var csv = rows.map(function (r) { return r.map(function (c) { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+
+  /* =========================================================== Defaulters */
+  VIEWS.dues = function (v) {
+    if (!can('fees.registers')) { v.innerHTML = '<div class="card">You do not have access to fee reports.</div>'; return; }
+    var Q = S.duesQ || { minMonths: '', byFamily: false };
+    S.duesQ = Q;
+    function load() {
+      v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Defaulters</h1></div><div class="row noprint"><button class="btn" id="xl">Excel</button><button class="btn" onclick="window.print()">Print</button></div></section>' +
+        '<section class="card grid g4 noprint" style="gap:10px"><label>Class<select id="fc">' + classOpts(Q.classId, 'All classes') + '</select></label><label>Section<select id="fs">' + sectionOpts(Q.classId, Q.sectionId, 'All') + '</select></label>' +
+        '<label>Fee group<select id="fg">' + groupOpts(Q.feeGroupId, 'All') + '</select></label><label>Bus slab<select id="fb">' + opt(L().transportSlabs.map(function (x) { return [x.id, x.name]; }), Q.transportSlabId, 'Any') + '</select></label>' +
+        '<label>Overdue for<select id="fo">' + opt([['1', '1 month or more'], ['2', '2 months or more'], ['3', '3 months or more']], Q.minMonths, 'Any amount due') + '</select></label><label>Search<input id="fq" value="' + esc(Q.q || '') + '" placeholder="Name, adm. no., mobile"></label>' +
+        '<label class="row" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="ff" style="width:auto"' + (Q.byFamily ? ' checked' : '') + '> Brothers &amp; sisters together</label><div class="row" style="align-items:flex-end"><button class="btn dark" id="go">Show</button></div></section><div id="dl" class="muted">Loading…</div>';
+      $('#fc', v).onchange = function () { Q.classId = this.value; Q.sectionId = ''; $('#fs', v).innerHTML = sectionOpts(Q.classId, '', 'All'); };
+      $('#go', v).onclick = function () { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.transportSlabId = $('#fb', v).value; Q.minMonths = $('#fo', v).value; Q.q = $('#fq', v).value.trim(); Q.byFamily = $('#ff', v).checked; load(); };
+      var q = {}; Object.keys(Q).forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
+      api('fees.dueList', q).then(function (r) {
+        var box = $('#dl', v);
+        if (!r.ok) { box.textContent = r.error; return; }
+        var d = r.data, s = d.summary;
+        box.className = 'grid';
+        var msg = function (x) { return 'Dear Parent, the school fee of ' + x.name + ' (' + x.className + (x.section ? '-' + x.section : '') + ') is due: ' + rs(x.balance) + (x.monthsDue.length ? ' for ' + x.monthsDue.join(', ') : '') + '. Kindly pay at the earliest. — CCDS Khagaul'; };
+        var wa = function (mobile, text) { return mobile ? '<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91' + esc(mobile) + '?text=' + encodeURIComponent(text) + '">WhatsApp</a>' : ''; };
+        var html = '<div class="grid g4"><div class="card"><div class="muted small">Students with dues</div><div class="big" style="font-size:28px">' + s.students + '</div></div><div class="card"><div class="muted small">Balance due</div><div class="big" style="font-size:28px;color:var(--red-d)">' + rs(s.balance) + '</div></div><div class="card"><div class="muted small">Late fine (if all paid today)</div><div class="big" style="font-size:28px">' + rs(s.lateFine) + '</div></div><div class="card"><div class="muted small">Overdue</div><div class="small" style="margin-top:6px">1 month: <b>' + s.aging.one + '</b> · 2–3: <b>' + s.aging.twoThree + '</b> · 3+: <b style="color:var(--red-d)">' + s.aging.moreThree + '</b></div></div></div>';
+        if (d.families) {
+          html += '<section class="card tablebox"><table><thead><tr><th>Family</th><th>Children</th><th style="text-align:right">Balance</th><th></th></tr></thead><tbody>' + d.families.map(function (f) { return '<tr><td><b>' + esc(f.fatherName || '') + '</b><div class="small muted">' + esc(f.mobile || '') + '</div></td><td class="small">' + f.children.map(function (c) { return esc(c.name) + ' (' + esc(c.className) + ') ' + rs(c.balance) + (c.monthsDue.length ? ' · ' + esc(c.monthsDue.join(', ')) : ''); }).join('<br>') + '</td><td style="text-align:right;font-weight:800">' + rs(f.balance) + '</td><td class="noprint">' + wa(f.mobile, 'Dear Parent, school fees due: ' + f.children.map(function (c) { return c.name + ' ' + rs(c.balance); }).join(', ') + ' — total ' + rs(f.balance) + '. Kindly pay at the earliest. — CCDS Khagaul') + '</td></tr>'; }).join('') + '</tbody></table></section>';
+        } else {
+          html += '<section class="card tablebox"><table><thead><tr><th>Adm.</th><th>Student</th><th>Class</th><th>Months due</th><th style="text-align:right">Due</th><th style="text-align:right">Concession</th><th style="text-align:right">Received</th><th style="text-align:right">Balance</th><th>Last paid</th><th>Follow-up</th><th class="noprint"></th></tr></thead><tbody>' +
+            d.rows.map(function (x) { return '<tr><td>' + esc(x.admissionNo) + '</td><td><a href="#/ledger?id=' + encodeURIComponent(x.id) + '"><b>' + esc(x.name) + '</b></a><div class="small muted">' + esc(x.fatherName || '') + ' · ' + esc(x.mobile || '') + '</div></td><td>' + esc(x.className + (x.section ? '-' + x.section : '')) + '</td><td class="small">' + esc(x.monthsDue.join(', ')) + (x.overdueCount > 3 ? ' <span class="pill r">' + x.overdueCount + '</span>' : '') + '</td><td style="text-align:right">' + rs(x.totalDue) + '</td><td style="text-align:right">' + (x.concession ? rs(x.concession) : '') + '</td><td style="text-align:right">' + rs(x.received) + '</td><td style="text-align:right;font-weight:800;color:var(--red-d)">' + rs(x.balance) + '</td><td class="small">' + esc(x.lastPayment || '—') + '</td><td class="small">' + (x.promise ? esc(x.promise.note) + '<div class="muted">' + esc(x.promise.by) + '</div>' : '') + (can('fees.collect', 'edit') ? '<button class="btn small noprint" data-note="' + esc(x.id) + '">Note</button>' : '') + '</td><td class="noprint">' + wa(x.mobile, msg(x)) + '</td></tr>'; }).join('') +
+            '</tbody></table>' + (d.rows.length ? '' : '<p class="muted">Nobody has dues for these filters.</p>') + '</section>';
+        }
+        box.innerHTML = html;
+        $$('[data-note]', v).forEach(function (b) { b.onclick = function () { askBox('Follow-up note', 'For example: "Father promised to pay by 15th".', [['n', 'Note', 'text', '']], 'Save note').then(function (x) { if (x) api('fees.promise', { studentId: b.getAttribute('data-note'), note: x.n }).then(function (r) { toast(r.ok ? 'Note saved' : r.error); if (r.ok) load(); }); }); }; });
+        $('#xl', v).onclick = function () { E.downloadCsv('defaulters-' + today() + '.csv', [['Adm. no.', 'Name', 'Father', 'Mobile', 'Class', 'Months due', 'Due', 'Concession', 'Received', 'Balance', 'Late fine', 'Last paid', 'Note']].concat(d.rows.map(function (x) { return [x.admissionNo, x.name, x.fatherName, x.mobile, x.className + (x.section ? '-' + x.section : ''), x.monthsDue.join(' '), x.totalDue, x.concession, x.received, x.balance, x.lateFine, x.lastPayment, x.promise ? x.promise.note : '']; }))); };
+      });
+    }
+    load();
+  };
+
+  /* =========================================================== Demand register */
+  VIEWS.demand = function (v) {
+    if (!can('fees.registers')) { v.innerHTML = '<div class="card">You do not have access to fee reports.</div>'; return; }
+    var Q = S.demandQ || { tab: 'month', months: [] };
+    S.demandQ = Q;
+    function load() {
+      v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Demand register</h1></div><div class="row noprint"><button class="btn" id="xl">Excel</button><button class="btn" onclick="window.print()">Print</button></div></section>' +
+        '<section class="card grid noprint" style="gap:10px"><div class="grid g4" style="gap:10px"><label>Class<select id="fc">' + classOpts(Q.classId, 'All classes') + '</select></label><label>Section<select id="fs">' + sectionOpts(Q.classId, Q.sectionId, 'All') + '</select></label><label>Fee group<select id="fg">' + groupOpts(Q.feeGroupId, 'All') + '</select></label><label>Students<select id="fa">' + opt([['active', 'Current students'], ['all', 'Including left']], Q.status || 'active') + '</select></label></div>' +
+        '<div class="months" style="grid-template-columns:repeat(12,minmax(0,1fr))">' + MONTHS.map(function (m) { return '<button data-m="' + m + '" class="' + (Q.months.indexOf(m) >= 0 ? 'on' : '') + '">' + m + '</button>'; }).join('') + '</div><div class="row"><button class="btn small" id="till">Till this month</button><button class="btn small" id="allm">Whole session</button><button class="btn dark" id="go">Show</button></div></section>' +
+        '<div class="seg noprint">' + [['month', 'By month'], ['mh', 'Month × head'], ['class', 'By class'], ['student', 'By student']].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (Q.tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div><div id="dr" class="muted">Loading…</div>';
+      $('#fc', v).onchange = function () { Q.classId = this.value; Q.sectionId = ''; $('#fs', v).innerHTML = sectionOpts(Q.classId, '', 'All'); };
+      $$('[data-m]', v).forEach(function (b) { b.onclick = function () { var m = b.getAttribute('data-m'), i = Q.months.indexOf(m); if (i >= 0) Q.months.splice(i, 1); else Q.months.push(m); b.classList.toggle('on'); }; });
+      $('#till', v).onclick = function () { var d = new Date(), idx = (d.getMonth() + 9) % 12; Q.months = MONTHS.slice(0, idx + 1); load(); };
+      $('#allm', v).onclick = function () { Q.months = []; load(); };
+      $$('[data-t]', v).forEach(function (b) { b.onclick = function () { Q.tab = b.getAttribute('data-t'); load(); }; });
+      $('#go', v).onclick = function () { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.status = $('#fa', v).value; load(); };
+      var q = { months: Q.months.slice().sort(function (a, b) { return MONTHS.indexOf(a) - MONTHS.indexOf(b); }) };
+      ['classId', 'sectionId', 'feeGroupId', 'status'].forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
+      api('fees.demandRegister', q).then(function (r) {
+        var box = $('#dr', v);
+        if (!r.ok) { box.textContent = r.error; return; }
+        var d = r.data, t = d.total;
+        box.className = 'grid';
+        var other = Object.keys(d.other || {}).reduce(function (a, k) { return a + d.other[k]; }, 0);
+        var html = '<div class="grid g4"><div class="card"><div class="muted small">Students</div><div class="big" style="font-size:26px">' + d.count + '</div><div class="small muted">Boys ' + (d.gender.Male || 0) + ' · Girls ' + (d.gender.Female || 0) + '</div></div>' +
+          '<div class="card"><div class="muted small">Demand (after concession)</div><div class="big" style="font-size:26px">' + rs(t.net) + '</div><div class="small muted">Gross ' + rs(t.gross) + ' − concession ' + rs(t.concession) + '</div></div>' +
+          '<div class="card"><div class="muted small">Collected against demand</div><div class="big" style="font-size:26px;color:var(--green)">' + rs(t.collected) + '</div><div class="small muted">' + t.percent + '% of demand</div></div>' +
+          '<div class="card"><div class="muted small">Balance</div><div class="big" style="font-size:26px;color:var(--red-d)">' + rs(t.balance) + '</div><div class="small muted">Other collection (fines, sales) ' + rs(other) + '</div></div></div>';
+        var tr = function (lab, o) { return '<tr><td><b>' + esc(lab) + '</b></td><td style="text-align:right">' + rs(o.gross) + '</td><td style="text-align:right">' + rs(o.concession) + '</td><td style="text-align:right">' + rs(o.net) + '</td><td style="text-align:right;color:var(--green)">' + rs(o.collected) + '</td><td style="text-align:right;color:var(--red-d);font-weight:700">' + rs(o.balance) + '</td><td style="width:140px"><div style="height:8px;background:#f1e9e3;border-radius:9px;overflow:hidden"><div style="height:100%;width:' + Math.min(100, o.percent || 0) + '%;background:var(--green)"></div></div><div class="small muted">' + (o.percent || 0) + '%</div></td></tr>'; };
+        var th = '<thead><tr><th></th><th style="text-align:right">Gross</th><th style="text-align:right">Concession</th><th style="text-align:right">Demand</th><th style="text-align:right">Collected</th><th style="text-align:right">Balance</th><th>Collected %</th></tr></thead>';
+        if (Q.tab === 'month') html += '<section class="card tablebox"><table>' + th + '<tbody>' + d.byMonth.map(function (o) { return tr(o.month, o); }).join('') + tr('Total', t) + '</tbody></table></section>';
+        if (Q.tab === 'class') html += '<section class="card tablebox"><table>' + th.replace('<th></th>', '<th>Class (students)</th>') + '<tbody>' + d.byClass.map(function (o) { return tr(o.className + ' (' + o.count + ')', o); }).join('') + tr('Total', t) + '</tbody></table></section>';
+        if (Q.tab === 'student') html += '<section class="card tablebox"><table>' + th.replace('<th></th>', '<th>Student</th>') + '<tbody>' + d.students.map(function (o) { return tr(o.admissionNo + ' ' + o.name + ' (' + o.className + (o.section ? '-' + o.section : '') + ')', o); }).join('') + '</tbody></table></section>';
+        if (Q.tab === 'mh') {
+          var heads = d.byHead.map(function (h) { return h.head; }), months = d.byMonth.map(function (m) { return m.month; });
+          var cell = function (m, h) { return d.monthHead.filter(function (x) { return x.month === m && x.head === h; })[0]; };
+          html += '<section class="card tablebox"><table><thead><tr><th>Month</th>' + heads.map(function (h) { return '<th style="text-align:right">' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + months.map(function (m) { return '<tr><td><b>' + m + '</b></td>' + heads.map(function (h) { var c = cell(m, h); return '<td style="text-align:right">' + (c ? rs(c.collected) + '<div class="small muted">of ' + rs(c.net) + '</div>' : '') + '</td>'; }).join('') + '</tr>'; }).join('') + '<tr style="font-weight:800"><td>Total</td>' + d.byHead.map(function (h) { return '<td style="text-align:right">' + rs(h.collected) + '<div class="small muted">of ' + rs(h.net) + '</div></td>'; }).join('') + '</tr></tbody></table></section>';
+        }
+        box.innerHTML = html;
+        $('#xl', v).onclick = function () {
+          var rows = [['Row', 'Gross', 'Concession', 'Demand', 'Collected', 'Balance', 'Collected %']];
+          var src = Q.tab === 'class' ? d.byClass.map(function (o) { return [o.className, o]; }) : Q.tab === 'student' ? d.students.map(function (o) { return [o.admissionNo + ' ' + o.name, o]; }) : d.byMonth.map(function (o) { return [o.month, o]; });
+          src.concat([['Total', t]]).forEach(function (p) { rows.push([p[0], p[1].gross, p[1].concession, p[1].net, p[1].collected, p[1].balance, p[1].percent]); });
+          E.downloadCsv('demand-register-' + Q.tab + '.csv', rows);
+        };
+      });
+    }
+    load();
+  };
+
+  /* =========================================================== Student ledger (A4) */
+  VIEWS.ledger = function (v) {
+    var id = (S.query || {}).id;
+    if (!id) { v.innerHTML = '<div class="card">Open a student’s ledger from the search, the collect screen or the defaulters list.</div>'; return; }
+    api('fees.ledger', { studentId: id }).then(function (r) {
+      if (!r.ok) { v.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
+      var d = r.data, s = d.student;
+      var stat = { paid: ['g', 'Full paid'], part: ['y', 'Part paid'], due: ['r', 'Due'], upcoming: ['', 'Upcoming'], none: ['', '—'] };
+      v.innerHTML = '<section class="row noprint" style="justify-content:space-between"><div><div class="muted small">Fees</div><h1>Student ledger</h1></div><div class="row">' + (can('fees.collect', 'edit') ? '<button class="btn primary" id="col">Collect fee</button>' : '') + '<button class="btn" onclick="window.print()">Print / PDF</button></div></section>' +
+        '<section class="card" style="max-width:900px"><div style="text-align:center;border-bottom:3px solid var(--red);padding-bottom:10px"><div style="font:900 20px Montserrat,sans-serif">' + esc(d.school) + '</div><div class="small muted">' + esc(d.address) + '</div><div style="font-weight:800;margin-top:6px">FEE LEDGER — SESSION ' + esc(d.session) + '</div></div>' +
+        '<div class="grid g3" style="margin:12px 0;gap:6px"><div><span class="muted small">Student</span><br><b>' + esc(s.name) + '</b></div><div><span class="muted small">Adm. No. · Class</span><br><b>' + esc(s.admissionNo) + ' · ' + esc(s.className + (s.section ? '-' + s.section : '')) + '</b></div><div><span class="muted small">Father · Mobile</span><br><b>' + esc(s.fatherName || '') + '</b> · ' + esc(s.mobile || '') + '</div></div>' +
+        '<div class="tablebox"><table><thead><tr><th>Month</th><th>Due (by head)</th><th style="text-align:right">Due</th><th>Payments</th><th style="text-align:right">Balance</th><th>Status</th></tr></thead><tbody>' +
+        d.months.filter(function (m) { return m.due || m.payments.length; }).map(function (m) {
+          return '<tr><td><b>' + m.month + '</b></td><td class="small">' + m.heads.map(function (h) { return esc(h.head) + ' ' + rs(h.amount); }).join('<br>') + (m.concession ? '<div style="color:var(--green)">concession ' + rs(m.concession) + '</div>' : '') + '</td><td style="text-align:right">' + rs(m.due) + '</td><td class="small">' + m.payments.map(function (p) { return esc(p.date) + ' · ' + (p.series === 'SCHOOL' ? 'S-' : 'T-') + p.receiptNo + ' · ' + esc(p.mode) + ' · ' + esc(p.head) + ' ' + rs(p.amount) + (p.paidOn ? ' (paid ' + esc(p.paidOn) + ')' : ''); }).join('<br>') + '</td><td style="text-align:right;font-weight:700">' + (m.balance ? rs(m.balance) : '') + '</td><td><span class="pill ' + stat[m.status][0] + '">' + stat[m.status][1] + '</span></td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="grid g4" style="margin-top:12px"><div><span class="muted small">Total for the year</span><br><b style="font-size:20px">' + rs(d.totals.yearly) + '</b></div><div><span class="muted small">Paid</span><br><b style="font-size:20px;color:var(--green)">' + rs(d.totals.paid) + '</b></div><div><span class="muted small">Balance</span><br><b style="font-size:20px;color:var(--red-d)">' + rs(d.totals.balance) + '</b></div><div><span class="muted small">Other payments (fines, sales, bus)</span><br><b style="font-size:20px">' + rs(d.totals.otherPaid) + '</b></div></div>' +
+        '<div class="small muted" style="margin-top:12px">Report date ' + esc(d.reportDate) + '</div></section>';
+      var col = $('#col', v); if (col) col.onclick = function () { S.pickStudent = { id: id, name: s.name, admissionNo: s.admissionNo, className: s.className, section: s.section, fatherName: s.fatherName, mobile: s.mobile }; location.hash = '#/collect'; };
+    });
+  };
+
+  /* =========================================================== Fee structure (one page) */
+  VIEWS.feestructure = function (v) {
+    var edit = can('fees.structure', 'edit');
+    var F = S.fsQ || { session: sessionNow(), group: (L().feeGroups[0] || {}).id };
+    S.fsQ = F;
+    var EXCLUDE = ['Late fine', 'Previous dues', 'Sale item', 'Misc charge', 'TC fee', 'Conduct certificate fee', 'Registration fee', 'Bus / van fee', 'Transport previous dues'];
+    var DEFAULT = { 'Tuition fee': ['monthly', false], 'Admission fee': ['once', false], 'Development fee': ['once', false], 'Robotics & AI': ['session', true] };
+    var heads = L().feeHeads.filter(function (h) { return h.series === 'SCHOOL' && EXCLUDE.indexOf(h.name) < 0 && h.kind !== 'sale'; });
+    var rows = [];
+    L().classes.forEach(function (c) { var st = streamsOf(c); if (st.length) st.forEach(function (x) { rows.push({ classId: c.id, stream: x, label: c.name + ' ' + x }); }); else rows.push({ classId: c.id, stream: '', label: c.name }); });
+    function load() {
+      api('fees.structure', { session: F.session }).then(function (r) {
+        if (!r.ok) { v.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
+        F.data = r.data; draw();
+      });
+    }
+    function cellRow(classId, stream, headId) {
+      var exact = F.data.filter(function (x) { return x.feeGroupId === F.group && x.classId === classId && x.headId === headId && String(x.stream || '') === stream; })[0];
+      if (exact || !stream) return { row: exact, inherited: false };
+      var whole = F.data.filter(function (x) { return x.feeGroupId === F.group && x.classId === classId && x.headId === headId && !x.stream; })[0];
+      return { row: whole, inherited: !!whole };
+    }
+    function headMeta(h) {
+      var any = F.data.filter(function (x) { return x.headId === h.id; })[0];
+      var d = DEFAULT[h.name] || ['session', false];
+      return { frequency: any ? any.frequency : d[0], optional: any ? String(any.optional) === 'true' || any.optional === true : d[1], dueMonth: any ? any.dueMonth || 'Apr' : 'Apr' };
+    }
+    function freqLabel(m) { return m.frequency === 'monthly' ? 'Monthly' : m.frequency === 'once' ? 'At admission' : 'Once · ' + m.dueMonth; }
+    function draw() {
+      var meta = {}; heads.forEach(function (h) { meta[h.id] = headMeta(h); });
+      var groupName = (L().feeGroups.filter(function (g) { return g.id === F.group; })[0] || {}).name || '';
+      v.innerHTML = '<section class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="muted small">Fees · Setup</div><h1>Fee structure</h1><p class="muted small" style="margin:4px 0 0">Classes down the side, fee heads across the top. Type an amount — it is saved when you leave the box. Empty = not charged.</p></div>' +
+        '<div class="row"><label style="width:150px">Session<input id="ses" value="' + esc(F.session) + '"></label>' + (edit ? '<button class="btn" id="copy">Copy from last session…</button>' : '') + '<button class="btn" id="xl">Excel</button></div></section>' +
+        '<div class="row">' + L().feeGroups.map(function (g) { return '<button class="btn' + (g.id === F.group ? ' dark' : '') + '" data-g="' + esc(g.id) + '">' + esc(g.name) + '</button>'; }).join('') + '</div>' +
+        '<section class="card" style="padding:0"><div class="tablebox"><table class="lines"><thead><tr><th>Class / stream</th>' + heads.map(function (h) {
+          var m = meta[h.id];
+          return '<th style="text-align:right;min-width:110px">' + esc(h.name) + '<br><span class="pill ' + (m.frequency === 'monthly' ? 'r' : m.frequency === 'once' ? 'b' : m.optional ? 'y' : 'g') + '" style="margin-top:4px">' + freqLabel(m) + (m.optional ? ' · optional' : '') + '</span>' + (edit ? '<br><button class="btn small" data-hm="' + esc(h.id) + '" style="margin-top:4px;min-height:24px;padding:2px 8px">Change</button>' : '') + '</th>';
+        }).join('') + '<th style="text-align:right">Total for the year</th></tr></thead><tbody>' +
+        rows.map(function (rw) {
+          var tot = 0;
+          var cells = heads.map(function (h) {
+            var c = cellRow(rw.classId, rw.stream, h.id), m = meta[h.id];
+            var val = c.row ? Number(c.row.amount) : '';
+            if (val !== '' && !m.optional) tot += m.frequency === 'monthly' ? val * 12 : val;
+            return '<td style="text-align:right"><input type="number" min="0" style="width:96px;text-align:right' + (c.inherited ? ';color:#a89c97' : '') + '" data-c="' + esc(rw.classId) + '" data-st="' + esc(rw.stream) + '" data-h="' + esc(h.id) + '" value="' + esc(c.inherited ? '' : val) + '" placeholder="' + esc(c.inherited ? val : '') + '"' + (edit ? '' : ' disabled') + ' aria-label="' + esc(rw.label + ' ' + h.name) + '"></td>';
+          }).join('');
+          return '<tr><td><b>' + esc(rw.label) + '</b></td>' + cells + '<td style="text-align:right;font-weight:800">' + (tot ? rs(tot) : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div><div class="small muted" style="padding:12px 16px">' + esc(groupName) + ' · Total = monthly × 12 + once-a-session heads; optional heads (e.g. Robotics) are charged only to students who opt in. Grey numbers in a stream row come from the whole class — type to give that stream its own amount.</div></section>';
+      $$('[data-g]', v).forEach(function (b) { b.onclick = function () { F.group = b.getAttribute('data-g'); draw(); }; });
+      $('#ses', v).onchange = function () { F.session = this.value.trim(); load(); };
+      $$('[data-c]', v).forEach(function (inp) {
+        inp.onchange = function () {
+          var h = inp.getAttribute('data-h'), m = meta[h];
+          var p = { session: F.session, headId: h, classIds: [inp.getAttribute('data-c')], feeGroupIds: [F.group], stream: inp.getAttribute('data-st') || '', amount: inp.value === '' ? '' : Number(inp.value), frequency: m.frequency, optional: m.optional, dueMonth: m.dueMonth };
+          inp.disabled = true;
+          api('fees.saveStructure', p).then(function (r) { if (!r.ok) { toast(r.error); inp.disabled = false; return; } toast('Saved'); load(); });
+        };
+      });
+      $$('[data-hm]', v).forEach(function (b) {
+        b.onclick = function () {
+          var h = heads.filter(function (x) { return x.id === b.getAttribute('data-hm'); })[0], m = meta[h.id];
+          askBox(h.name, 'How often is it charged? This applies to every class in this session.', [['f', 'Monthly / session / once (type one)', 'text', m.frequency], ['d', 'Due month for once-a-session (Apr … Mar)', 'text', m.dueMonth], ['o', 'Optional — only students who opt in (yes / no)', 'text', m.optional ? 'yes' : 'no']], 'Apply').then(function (x) {
+            if (!x) return;
+            var f = x.f.toLowerCase(), o = /^y/i.test(x.o), d = MONTHS.filter(function (mm) { return mm.toLowerCase() === x.d.toLowerCase().slice(0, 3); })[0] || 'Apr';
+            if (['monthly', 'session', 'once'].indexOf(f) < 0) { toast('Type monthly, session or once.'); return; }
+            var mine = F.data.filter(function (r0) { return r0.headId === h.id; });
+            if (!mine.length) { DEFAULT[h.name] = [f, o]; draw(); return; }
+            Promise.all(mine.map(function (r0) { return api('fees.saveStructure', { session: F.session, headId: h.id, classIds: [r0.classId], feeGroupIds: [r0.feeGroupId], stream: r0.stream || '', amount: Number(r0.amount), frequency: f, optional: o, dueMonth: d }); })).then(function (res) { var bad = res.filter(function (z) { return !z.ok; }); toast(bad.length ? bad[0].error : h.name + ' updated'); load(); });
+          });
+        };
+      });
+      var cp = $('#copy', v);
+      if (cp) cp.onclick = function () {
+        var y = Number(String(F.session).slice(0, 4));
+        askBox('Copy a session', 'Copies every amount of the previous session into ' + esc(F.session) + '. Amounts are rounded to ₹10. You can still change any box afterwards.', [['from', 'Copy from session', 'text', (y - 1) + '-' + String(y).slice(2)], ['pct', 'Increase by % (0 for same amounts)', 'number', '0']], 'Copy').then(function (x) {
+          if (!x) return;
+          var go = function (replace) { api('fees.copyStructure', { fromSession: x.from, toSession: F.session, percent: Number(x.pct) || 0, replace: !!replace }).then(function (r) { if (!r.ok && r.code === 'confirm_replace') { E.confirmBox(r.error, 'Replace').then(function (yes) { if (yes) go(true); }); return; } toast(r.ok ? r.data.copied + ' amounts copied' : r.error); if (r.ok) load(); }); };
+          go(false);
+        });
+      };
+      $('#xl', v).onclick = function () {
+        var out = [['Class / stream'].concat(heads.map(function (h) { return h.name + ' (' + freqLabel(meta[h.id]) + ')'; }))];
+        rows.forEach(function (rw) { out.push([rw.label].concat(heads.map(function (h) { var c = cellRow(rw.classId, rw.stream, h.id); return c.row ? c.row.amount : ''; }))); });
+        E.downloadCsv('fee-structure-' + F.session + '-' + groupName + '.csv', out);
+      };
+    }
+    load();
+  };
+})();

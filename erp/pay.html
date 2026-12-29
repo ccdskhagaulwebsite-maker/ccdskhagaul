@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay school fee — CCDS Khagaul</title>
+<meta name="theme-color" content="#B3141B">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Montserrat:wght@800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pub.css">
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="config.js"></script>
+<script src="pub.js"></script>
+<script>
+/* Online fee payment page (approved design "Online pay"). Opened from the pay link the office sends (?t=…),
+   or on return from the HDFC page (?o=…). Amounts are always worked out again on the school server. */
+(function () {
+  var P = window.PUB, $ = P.$, esc = P.esc, app = $('#app');
+  var t = P.q('t'), o = P.q('o');
+  app.innerHTML = P.head('Pay school fee online') + '<div id="b"><div class="card muted">Loading…</div></div>' + P.foot();
+  var b = $('#b');
+  if (o) return status(o);
+  if (!t) return P.msg(b, 'Please open the payment link sent by the school office on WhatsApp.', 'warn');
+  P.call('pay.info', { t: t }).then(draw).catch(function (r) { P.msg(b, esc(r.error), 'bad'); });
+
+  function draw(d) {
+    if (!d.items.length) { b.innerHTML = card(d) + '<div class="pmsg ok">Nothing is due right now. Thank you!</div>'; return; }
+    b.innerHTML = card(d) + (d.practice ? '<div class="pmsg warn"><b>Practice mode.</b> No money will be taken — the school is still setting up online payment.</div>' : '') +
+      '<div class="card"><h2>What would you like to pay?</h2><p class="muted small">Months already due are ticked. You can untick or add later months.</p>' +
+      d.items.map(function (i, n) { return '<label class="item" style="margin:0;color:var(--ink)"><input type="checkbox" data-n="' + n + '"' + (i.due ? ' checked' : '') + '><span><b>' + esc(i.head) + '</b>' + (i.month && !i.single ? ' · ' + esc(i.month) : '') + (late(i) ? ' <span class="pill r">late</span>' : '') + '<br><span class="muted small">' + (i.series === 'TRANSPORT' ? 'Bus fee' : 'School fee') + (i.due ? ' · due' : ' · not due yet') + '</span></span><span class="amt">' + P.rs(i.amount) + '</span></label>'; }).join('') +
+      '<div id="fine"></div><div class="total"><span>Total</span><b id="tot">₹0</b></div><button class="btn primary block" id="go">Pay now</button><p class="muted small" style="text-align:center;margin-top:8px">UPI, cards and net banking on the secure HDFC Bank page.</p></div>';
+    function late(i) { return /tuition/i.test(i.head) && (d.lateMonths || []).indexOf(i.month) >= 0; }
+    function sum() {
+      var pick = P.$$('[data-n]', b).filter(function (x) { return x.checked; }).map(function (x) { return d.items[+x.getAttribute('data-n')]; });
+      var fine = pick.filter(late).length * (d.finePerMonth || 0), tot = pick.reduce(function (a, i) { return a + i.amount; }, 0) + fine;
+      $('#fine').innerHTML = fine ? '<div class="item"><span><b>Late fine</b><br><span class="muted small">' + P.rs(d.finePerMonth) + ' for each late month of tuition fee</span></span><span class="amt">' + P.rs(fine) + '</span></div>' : '';
+      $('#tot').textContent = P.rs(tot); $('#go').disabled = !pick.length; return pick;
+    }
+    P.$$('[data-n]', b).forEach(function (x) { x.onchange = sum; }); sum();
+    $('#go').onclick = function () {
+      var btn = this, keys = sum().map(function (i) { return i.key; }); P.busy(btn, true);
+      P.call('pay.start', { t: t, keys: keys }).then(function (r) {
+        if (r.redirect) { location.href = r.redirect; return; }
+        if (r.practice) return practice(r);
+      }).catch(function (r) { P.busy(btn, false); P.msg($('#fine'), esc(r.error), 'bad'); });
+    };
+  }
+  function card(d) { return '<div class="card"><div class="row sp"><div><div class="muted small">Student</div><b style="font-size:17px">' + esc(d.student.name) + '</b><div class="muted small">' + esc(d.student.className) + ' · Adm. ' + esc(d.student.admissionNo) + '</div></div></div></div>'; }
+  function practice(r) {
+    b.innerHTML = '<div class="card" style="text-align:center"><div class="pill y">Practice payment — no money</div><div class="big" style="margin:12px 0">' + P.rs(r.amount) + '</div><p class="muted small">Order ' + esc(r.orderId) + '</p><div class="row" style="justify-content:center"><button class="btn green" data-r="success">Pay (practice)</button><button class="btn" data-r="fail">Fail (practice)</button></div></div>';
+    P.$$('[data-r]', b).forEach(function (x) { x.onclick = function () { P.busy(x, true); P.call('pay.practice', { orderId: r.orderId, result: x.getAttribute('data-r') }).then(function () { status(r.orderId); }).catch(function (e) { P.msg(b, esc(e.error), 'bad'); }); }; });
+  }
+  function status(id) {
+    b.innerHTML = '<div class="card muted">Checking the payment with the bank…</div>';
+    P.call('pay.status', { orderId: id }).then(function (s) {
+      var ok = s.status === 'paid', wait = s.status === 'pending' || s.status === 'created';
+      b.innerHTML = '<div class="card" style="text-align:center"><div class="tick" style="background:' + (ok ? 'var(--green-l);color:var(--green)">✓' : wait ? 'var(--yellow-l);color:#7a5600">…' : 'var(--red-l);color:var(--red)">✕') + '</div><h2>' + (ok ? 'Payment received' : wait ? 'Waiting for the bank' : 'Payment did not go through') + '</h2><div class="big">' + P.rs(s.amount) + '</div><p>' + esc(s.student || '') + '</p>' +
+        (ok ? '<p class="muted small">Bank reference ' + esc(s.txnId) + '<br>' + (s.receipt === 'made' ? 'The receipt is ready — see it in the parent app.' : 'The school office will add the receipt number; you will see it in the parent app.') + '</p>' : wait ? '<p class="muted small">This can take a minute.</p><button class="btn block" id="again">Check again</button>' : '<p class="muted small">No money was taken. If money left your account, it comes back by itself in a few days. You can try again with the same link.</p>') + '</div>';
+      if ($('#again')) $('#again').onclick = function () { status(id); };
+    }).catch(function (r) { P.msg(b, esc(r.error), 'bad'); });
+  }
+})();
+</script>
+</body>
+</html>

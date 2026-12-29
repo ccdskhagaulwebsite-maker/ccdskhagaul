@@ -1,0 +1,42 @@
+{
+  "name": "CCDS Khagaul — Teacher App",
+  "short_name": "CCDS Teachers",
+  "start_url": "/teacher/",
+  "scope": "/teacher/",
+  "display": "standalone",
+  "background_color": "#F6F2EE",
+  "theme_color": "#B3141B",
+  "icons": [
+    {
+      "src": "/teacher/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/teacher/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/teacher/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/teacher/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/teacher/",
+  "description": "Attendance, homework, marks, lesson plans and every school screen a teacher needs — CCDS Khagaul.",
+  "orientation": "portrait",
+  "lang": "en-IN",
+  "categories": [
+    "education"
+  ]
+}
