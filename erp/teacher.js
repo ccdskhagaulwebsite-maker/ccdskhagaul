@@ -15,7 +15,7 @@
   function login(msg) {
     document.body.classList.remove('pa');
     app.innerHTML = '<div class="wrap">' + P.head('Teacher app', 'Attendance, homework, marks and your timetable — on your phone.') +
-      '<div class="card"><label>Username<input id="u" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><label class="row" style="color:var(--ink);gap:8px;align-items:flex-start"><input type="checkbox" id="ag" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span style="font-size:13px">I have read, understood and agree to the <a href="privacy.html" style="color:var(--red)">Privacy Policy</a> and compliance towards the DPDP Act, including the <a href="privacy.html#duties" style="color:var(--red)">duties of every ERP user</a>.</span></label><button class="btn primary block" id="go">Sign in</button><div id="m">' + (msg ? '<div class="pmsg">' + esc(msg) + '</div>' : '') + '</div></div>' + P.foot() + '</div>';
+      '<div class="card"><label>Username<input id="u" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><label class="row" style="display:flex;flex-wrap:nowrap;cursor:pointer;color:var(--ink);gap:10px;align-items:flex-start"><input type="checkbox" id="ag" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span style="font-size:13px">I have read, understood and agree to the <a href="privacy.html" style="color:var(--red)">Privacy Policy</a> and compliance towards the DPDP Act, including the <a href="privacy.html#duties" style="color:var(--red)">duties of every ERP user</a>.</span></label><button class="btn primary block" id="go">Sign in</button><div id="m">' + (msg ? '<div class="pmsg">' + esc(msg) + '</div>' : '') + '</div></div>' + P.foot() + '</div>';
     var go = function () {
       var btn = $('#go'); P.busy(btn, true);
       P.call('auth.login', { username: $('#u').value.trim(), password: $('#p').value, agree: $('#ag').checked, client: 'teacher' }).then(function (r) {
@@ -23,11 +23,13 @@
         keep(r.token); S.user = r.user; start();
       }).catch(function (r) { P.busy(btn, false); fail($('#m'), r); });
     };
-    $('#go').onclick = go; $('#p').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    $('#go').onclick = go; $('#p').onkeydown = function (e) { if (e.key === 'Enter' && !$('#go').disabled) go(); };
+    P.signinHelp(app);
   }
   function changePw(forced) {
     document.body.classList.remove('pa');
     app.innerHTML = '<div class="wrap">' + P.head(forced ? 'Choose your own password' : 'Change password') + '<div class="card"><label>Present password<input id="o" type="password"></label><label>New password (at least 8 characters)<input id="n" type="password"></label><label>New password again<input id="n2" type="password"></label><button class="btn primary block" id="go">Save password</button><div id="m"></div>' + (forced ? '' : '<button class="btn block" id="bk">Back</button>') + '</div></div>';
+    P.signinHelp(app);
     $('#go').onclick = function () { if ($('#n').value !== $('#n2').value) { $('#m').innerHTML = '<div class="pmsg bad">The two new passwords are not the same.</div>'; return; } var b = this; P.busy(b, true); P.call('auth.changePassword', { oldPassword: $('#o').value, newPassword: $('#n').value }, S.token).then(function () { toast('Password changed'); start(); }).catch(function (r) { P.busy(b, false); fail($('#m'), r); }); };
     if ($('#bk')) $('#bk').onclick = function () { shell(); };
   }

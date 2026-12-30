@@ -240,3 +240,13 @@ a.hcard:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(26,20,20,.1
 .upishot{width:84px;height:84px;border-radius:14px;border:1px dashed var(--line);background:var(--ground);font-size:12px;font-weight:700;cursor:pointer;color:var(--red-d)}.upishot:disabled{color:var(--muted);cursor:default}
 .splitrow{display:grid;grid-template-columns:1.1fr 1fr 1.3fr auto;gap:6px;align-items:end}
 .upiqr{width:240px;margin:8px auto;background:#fff;padding:10px;border-radius:12px;border:1px solid var(--line)}
+
+/* sign-in: show / hide password, button off until the privacy box is ticked (30 Dec 2026) */
+.pwbox{position:relative;display:block}.pwbox input{padding-right:46px!important;width:100%}.pweye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;color:#7a6e6b;padding:6px;display:flex;align-items:center}.pweye:hover{color:#1A1414}
+.btn.gated,.btn.gated:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.3)}
+/* hide sections per user (30 Dec 2026) */
+.hidegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px}
+.hidesw{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:13px;color:var(--ink);cursor:pointer}
+.hidesw input{position:absolute;opacity:0;width:1px;height:1px}.hidesw .sw{width:30px;height:17px;border-radius:9px;background:#d9d2cd;position:relative;flex:none;transition:.15s}
+.hidesw .sw:after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.15s}
+.hidesw input:checked+.sw{background:var(--red)}.hidesw input:checked+.sw:after{left:15px}

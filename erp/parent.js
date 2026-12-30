@@ -16,21 +16,23 @@
   function login(msg) {
     document.body.classList.remove('pa');
     app.innerHTML = '<div class="wrap">' + P.head('Parent app', 'Fees, attendance, homework, tests, results and notices — for all your children in one place.') +
-      '<div class="card"><label>Login ID<input id="u" autocomplete="username" placeholder="Admission no. of your eldest child"></label><p class="muted small" style="margin:4px 0 0">Example: 3002 or 3002@ccdskhagaul.com</p><label>Password<input id="p" type="password" autocomplete="current-password"></label><button class="btn primary block" id="go">Sign in</button><div id="m">' + (msg ? '<div class="pmsg">' + esc(msg) + '</div>' : '') + '</div><p class="muted small" style="margin-top:12px">Forgot your password? The school office can reset it in a minute.</p></div>' + P.foot() + '</div>';
+      '<div class="card"><label>Login ID<input id="u" autocomplete="username" placeholder="Admission no. of your eldest child"></label><p class="muted small" style="margin:4px 0 0">Example: 3002 or 3002@ccdskhagaul.com</p><label>Password<input id="p" type="password" autocomplete="current-password"></label><label class="row" style="display:flex;flex-wrap:nowrap;cursor:pointer;color:var(--ink);gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="ag" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span style="font-size:13px">I have read, understood and agree to the <a href="privacy.html" style="color:var(--red)">Privacy Policy</a> and compliance towards the DPDP Act.</span></label><button class="btn primary block" id="go">Sign in</button><div id="m">' + (msg ? '<div class="pmsg">' + esc(msg) + '</div>' : '') + '</div><p class="muted small" style="margin-top:12px">Forgot your password? The school office can reset it in a minute.</p></div>' + P.foot() + '</div>';
     var go = function () {
       var u = $('#u').value.trim(); if (/^\d+$/.test(u)) u += '@ccdskhagaul.com';
       var btn = $('#go'); P.busy(btn, true);
-      P.call('auth.login', { username: u, password: $('#p').value, client: 'parent' }).then(function (r) {
+      P.call('auth.login', { username: u, password: $('#p').value, agree: $('#ag').checked, client: 'parent' }).then(function (r) {
         if (r.user.kind !== 'pa') { P.call('auth.logout', {}, r.token).catch(function () {}); P.busy(btn, false); $('#m').innerHTML = '<div class="pmsg warn">This app is for parents. Staff please use the school ERP.</div>'; return; }
         S.token = r.token; P.token(r.token); S.user = r.user; start();
       }).catch(function (r) { P.busy(btn, false); fail($('#m'), r); });
     };
-    $('#go').onclick = go; $('#p').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    $('#go').onclick = go; $('#p').onkeydown = function (e) { if (e.key === 'Enter' && !$('#go').disabled) go(); };
+    P.signinHelp(app);
   }
   function changePw(forced) {
     document.body.classList.remove('pa');
     app.innerHTML = '<div class="wrap">' + P.head(forced ? 'Choose your own password' : 'Change password', forced ? 'For safety, please set a new password before you continue.' : '') +
       '<div class="card"><label>Present password<input id="o" type="password"></label><label>New password (at least 6 characters)<input id="n" type="password"></label><label>New password again<input id="n2" type="password"></label><button class="btn primary block" id="go">Save password</button><div id="m"></div>' + (forced ? '' : '<button class="btn block" id="bk">Back</button>') + '</div></div>';
+    P.signinHelp(app);
     $('#go').onclick = function () {
       if ($('#n').value !== $('#n2').value) { $('#m').innerHTML = '<div class="pmsg bad">The two new passwords are not the same.</div>'; return; }
       var btn = this; P.busy(btn, true);

@@ -139,7 +139,15 @@
       $$('[data-r]', b).forEach(function (x) { x.onclick = function () { var o = l.filter(function (y) { return y.orderId === x.getAttribute('data-r'); })[0]; E.ask('Receipt for ' + o.student + ' — ' + E.rs(o.amount), (o.series.indexOf('SCHOOL') >= 0 ? E.fld('School receipt no.', E.inp('school')) + E.fld('Book no.', E.inp('schoolBook')) : '') + (o.series.indexOf('TRANSPORT') >= 0 ? E.fld('Transport receipt no.', E.inp('transport')) + E.fld('Book no.', E.inp('transportBook')) : ''), 'Save receipt').then(function (f) { if (!f) return; f.orderId = o.orderId; var go = function (c) { f.confirmGap = c; E.api('pay.receipt', f).then(function (r) { if (r.code === 'confirm_gap') { E.confirmBox(r.error, 'Save').then(function (y) { if (y) go(true); }); return; } if (!r.ok) { E.toast(r.error); return; } E.toast('Receipt saved'); VIEWS.feetools(v); }); }; go(false); }); }; });
     }).catch(function (r) { E.fail(b, r); });
     if (tab === 'receipt') {
-      b.innerHTML = '<section class="card row"><select id="rs" style="max-width:160px">' + E.opt([['SCHOOL', 'School series'], ['TRANSPORT', 'Transport series']], 'SCHOOL') + '</select><input id="rn" placeholder="Receipt no." style="max-width:160px" inputmode="numeric"><button class="btn primary" id="rf">Find</button></section><div id="rr"></div>';
+      b.innerHTML = '<section class="card row"><select id="rs" style="max-width:160px">' + E.opt([['SCHOOL', 'School series'], ['TRANSPORT', 'Transport series']], 'SCHOOL') + '</select><input id="rn" placeholder="Receipt no." style="max-width:160px" inputmode="numeric"><button class="btn primary" id="rf">Find</button></section><div id="rr"></div>' +
+        '<section class="card"><h2>Print many receipts</h2><p class="muted small" style="margin-top:0">One book at a time — by receipt numbers, or by dates. Up to 200 at once; each prints as office copy + parent copy.</p><div class="grid g4" style="gap:10px">' +
+        E.fld('Book', '<select id="ms1">' + E.opt([['SCHOOL', 'School series'], ['TRANSPORT', 'Transport series']], 'SCHOOL') + '</select>') + E.fld('From receipt no.', '<input id="ms2" inputmode="numeric">') + E.fld('To receipt no.', '<input id="ms3" inputmode="numeric">') + E.fld('Class (optional)', '<select id="ms6">' + E.opt(E.classOpts(), '', 'All classes') + '</select>') +
+        E.fld('Or from date', '<input id="ms4" type="date">') + E.fld('To date', '<input id="ms5" type="date">') + '<label class="row" style="gap:8px;align-self:end"><input type="checkbox" id="ms7" style="width:auto"> Include cancelled</label><div style="align-self:end"><button class="btn primary" id="msp">Print</button></div></div></section>';
+      $('#msp', b).onclick = function () {
+        var q = { series: $('#ms1', b).value, classId: $('#ms6', b).value || undefined, cancelled: $('#ms7', b).checked };
+        if ($('#ms2', b).value) { q.fromNo = $('#ms2', b).value; q.toNo = $('#ms3', b).value || $('#ms2', b).value; } else if ($('#ms4', b).value) { q.from = $('#ms4', b).value; q.to = $('#ms5', b).value || $('#ms4', b).value; } else { E.toast('Give receipt numbers or dates.'); return; }
+        E.call('receipts.printMany', q, this).then(E.printReceipts);
+      };
       $('#rf', b).onclick = function () {
         E.call('receipts.find', { series: $('#rs', b).value, no: $('#rn', b).value }).then(function (r) { openReceipt(r.id); }).catch(function () { $('#rr', b).innerHTML = '<div class="card muted">Not found.</div>'; });
       };
@@ -200,7 +208,9 @@
   }
   var CUT = '<div class="cut"><i></i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9a8e8a" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg><i></i></div>';
   function money(n) { n = Number(n) || 0; return n ? n.toLocaleString('en-IN') : '—'; }
-  E.printReceipt = function (p) {
+  E.printReceipt = function (p) { E.printDoc('Receipt ' + (p.series === 'SCHOOL' ? 'S-' : 'T-') + p.no, E.receiptSheet(p), RCSS, true); };
+  E.printReceipts = function (list) { if (!list.length) { E.toast('No receipt in that range.'); return; } E.printDoc(list.length + ' receipts', list.map(E.receiptSheet).join(''), RCSS, true); };
+  E.receiptSheet = function (p) {
     var no = (p.series === 'SCHOOL' ? 'S-' : 'T-') + p.no;
     if (p.modes && p.modes.length > 1) p = Object.assign({}, p, { payMode: p.modes.map(function (x) { return x.mode + ' ₹' + Number(x.amount).toLocaleString('en-IN'); }).join(' + '), payRef: p.modes.filter(function (x) { return x.mode !== 'Cash'; }).map(function (x) { return x.ref; }).join(', ') });
     var copy = function (tag) {
@@ -213,7 +223,7 @@
         (p.status !== 'active' ? '<div style="position:absolute;top:45%;left:10%;right:10%;text-align:center;font:900 44px Montserrat;color:rgba(179,20,27,.25);transform:rotate(-14deg)">CANCELLED</div>' : '') +
         slipFoot('Fees are due by the last day of each month; a late fine applies per month after that.', 'R' + no, 'Office · ' + (p.byName || '')) + '</div>';
     };
-    E.printDoc('Receipt ' + no, '<div class="sheet2">' + copy('OFFICE COPY') + CUT + copy('PARENT COPY') + '</div>', RCSS, true);
+    return '<div class="sheet2">' + copy('OFFICE COPY') + CUT + copy('PARENT COPY') + '</div>';
   };
   /* Fee due slips with an exact-amount UPI QR (30 Dec 2026): two children per A4 landscape sheet. */
   E.printDueSlips = function (list) {

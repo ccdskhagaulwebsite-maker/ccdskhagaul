@@ -14,6 +14,13 @@
   function head(name) { return L().feeHeads.filter(function (h) { return h.name === name; })[0]; }
 
   /* ---------------------------------------------------------- list + class tools + add */
+  /* Extra fields set in Masters ▸ Student form — extra fields (30 Dec 2026). */
+  function xdefs(onAddOnly) { return (E.L().studentFields || []).filter(function (x) { return !onAddOnly || String(x.onAdd) === 'true'; }); }
+  function xinput(x, val, disabled) {
+    var nm = 'x.' + x.id, lab = esc(x.name) + (String(x.required) === 'true' ? ' *' : ''), dis = disabled ? ' disabled' : '';
+    if (x.type === 'choice') return '<label>' + lab + '<select name="' + nm + '"' + dis + '>' + opt(String(x.options || '').split(',').map(function (o) { o = o.trim(); return [o, o]; }).filter(function (o) { return o[0]; }), val || '', '—') + '</select></label>';
+    return '<label>' + lab + '<input name="' + nm + '"' + (x.type === 'date' ? ' type="date"' : x.type === 'number' ? ' type="number" step="any"' : x.type === 'mobile' ? ' inputmode="numeric" maxlength="10"' : '') + ' value="' + esc(val == null ? '' : val) + '"' + dis + '></label>';
+  }
   VIEWS.students = function (v) {
     var Q = S.stuQ || {};
     S.stuQ = Q;
@@ -46,8 +53,9 @@
         if (!r.ok) { box.textContent = r.error; return; }
         var rows = r.data.slice().sort(function (a, b) { return String(a.section).localeCompare(String(b.section)) || (Number(a.rollNo) || 999) - (Number(b.rollNo) || 999) || String(a.name).localeCompare(String(b.name)); });
         box.className = 'card tablebox';
-        box.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:8px"><b>' + rows.length + ' students</b><span class="small muted">Boys ' + rows.filter(function (x) { return x.gender === 'Male'; }).length + ' · Girls ' + rows.filter(function (x) { return x.gender === 'Female'; }).length + '</span></div><table><thead><tr><th>Roll</th><th>Adm.</th><th>Name</th><th>Class</th><th>Father</th><th>Mobile</th><th>Profile</th></tr></thead><tbody>' +
+        box.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:8px"><b>' + rows.length + ' students <button class="btn small" id="sxl" style="margin-left:8px">Excel</button></b><span class="small muted">Boys ' + rows.filter(function (x) { return x.gender === 'Male'; }).length + ' · Girls ' + rows.filter(function (x) { return x.gender === 'Female'; }).length + '</span></div><table><thead><tr><th>Roll</th><th>Adm.</th><th>Name</th><th>Class</th><th>Father</th><th>Mobile</th><th>Profile</th></tr></thead><tbody>' +
           rows.map(function (s) { return '<tr><td>' + esc(s.rollNo || '') + '</td><td>' + esc(s.admissionNo) + '</td><td><a href="#/student?id=' + encodeURIComponent(s.id) + '"><b>' + esc(s.name) + '</b></a>' + (s.status && s.status !== 'active' ? ' <span class="pill">Left</span>' : '') + '</td><td>' + esc(s.className + (s.section ? '-' + s.section : '')) + '</td><td>' + esc(s.fatherName || '') + '</td><td>' + esc(s.mobile || '') + '</td><td>' + (s.missing ? '<span class="pill y" title="' + esc((s.missingList || []).join(', ')) + '">' + s.missing + ' missing</span>' : '<span class="pill g">Complete</span>') + '</td></tr>'; }).join('') + '</tbody></table>';
+        var sx = $('#sxl', box); if (sx) sx.onclick = function () { var xd = xdefs(); E.xlsx('Students', 'Students', ['Roll', 'Adm. no.', 'Name', 'Class', 'Section', 'Gender', 'Father', 'Mobile'].concat(xd.map(function (x) { return x.name; })), rows.map(function (s) { return [s.rollNo || '', s.admissionNo, s.name, s.className, s.section, s.gender || '', s.fatherName || '', s.mobile || ''].concat(xd.map(function (x) { return (s.extra || {})[x.id] || ''; })); }), [1, 7]); };
       });
     }
     function leftList(box) {
@@ -94,7 +102,7 @@
       '<label>Fee group<select name="feeGroupId">' + opt(lk('feeGroups'), newGroup) + '</select></label><label>Admission date<input name="admittedOn" type="date" value="' + esc(E.today()) + '"></label><label>Admission no. <span class="muted">(blank = next)</span><input name="admissionNo" type="number"></label>' +
       '<label>Father’s name *<input name="f.fatherName" required></label><label>Father’s mobile<input name="f.fatherMobile" inputmode="numeric" maxlength="10"></label><label>Mother’s name<input name="f.motherName"></label>' +
       '<label>Mother’s mobile<input name="f.motherMobile" inputmode="numeric" maxlength="10"></label><label>House<select name="houseId">' + opt(lk('houses'), '', '—') + '</select></label><label>Bus / van<select name="transportSlabId">' + opt(lk('transportSlabs'), '', 'No bus') + '</select></label>' +
-      '</div><div class="muted small">* required. At least one parent mobile is needed.</div><div id="sib"></div><div class="err" id="e"></div><div class="row"><button class="btn primary" id="go">Add student</button><a class="btn" href="#/students">Cancel</a></div></form>';
+      '</div>' + (xdefs(true).length ? '<div class="grid g3">' + xdefs(true).map(function (x) { return xinput(x, ''); }).join('') + '</div>' : '') + '<div class="muted small">* required. At least one parent mobile is needed.</div><div id="sib"></div><div class="err" id="e"></div><div class="row"><button class="btn primary" id="go">Add student</button><a class="btn" href="#/students">Cancel</a></div></form>';
     var f = $('#f', v);
     $('#cl', v).onchange = function () {
       var c = this.value, st = streams(c);
@@ -114,7 +122,7 @@
     f.onsubmit = function (e) {
       e.preventDefault();
       var d = { family: {} };
-      $$('input,select', f).forEach(function (el) { if (!el.name || el.value === '') return; if (el.name.indexOf('f.') === 0) d.family[el.name.slice(2)] = el.value.trim(); else d[el.name] = el.value.trim(); });
+      $$('input,select', f).forEach(function (el) { if (!el.name || el.value === '') return; if (el.name.indexOf('x.') === 0) { (d.extra = d.extra || {})[el.name.slice(2)] = el.value.trim(); return; } if (el.name.indexOf('f.') === 0) d.family[el.name.slice(2)] = el.value.trim(); else d[el.name] = el.value.trim(); });
       var b = $('#go', v); busy(b, true);
       api('students.add', d).then(function (r) {
         busy(b, false);
@@ -214,6 +222,7 @@
         field('birthPlace', 'Birth place', s.birthPlace) + field('nationality', 'Nationality', s.nationality) + field('motherTongue', 'Mother tongue', s.motherTongue) + '</div>' +
         '<h2 style="margin:4px 0 0">Admission</h2><div class="grid g3">' + field('admittedOn', 'Admission date', d10(s.admittedOn), 'date') + field('registrationNo', 'School registration no.', s.registrationNo) + field('formSerialNo', 'Form serial no.', s.formSerialNo) +
         field('previousSchool', 'Previous school', s.previousSchool) + field('previousSchoolAddress', 'Previous school address', s.previousSchoolAddress) + sel('admissionStatus', 'Admission status', list('admissionStatus'), s.admissionStatus) + '</div>' +
+        (xdefs().length ? '<h2 style="margin:4px 0 0">More details</h2><div class="grid g3">' + xdefs().map(function (x) { return xinput(x, (s.extra || {})[x.id], !edit); }).join('') + '</div>' : '') +
         '<label>Principal’s remarks<textarea name="remarks" rows="2"' + (edit ? '' : ' disabled') + '>' + esc(s.remarks || '') + '</textarea></label>' +
         (edit ? '<div class="err" id="e"></div><div><button class="btn primary" id="sv">Save changes</button></div>' : '') + '</form>';
       var df = $('#df', tb);
@@ -221,7 +230,11 @@
       if (edit) df.onsubmit = function (e) {
         e.preventDefault();
         var d = { id: id };
-        $$('input,select,textarea', df).forEach(function (el) { if (el.name && !el.disabled) { var old = s[el.name] == null ? '' : (el.type === 'date' ? d10(s[el.name]) : String(s[el.name])); if (el.value !== old) d[el.name] = el.value; } });
+        $$('input,select,textarea', df).forEach(function (el) {
+          if (!el.name || el.disabled) return;
+          if (el.name.indexOf('x.') === 0) { var k = el.name.slice(2), was = (s.extra || {})[k] == null ? '' : String((s.extra || {})[k]); if (el.value !== was) (d.extra = d.extra || {})[k] = el.value; return; }
+          var old = s[el.name] == null ? '' : (el.type === 'date' ? d10(s[el.name]) : String(s[el.name])); if (el.value !== old) d[el.name] = el.value;
+        });
         if (Object.keys(d).length === 1) { toast('Nothing changed'); return; }
         var b = $('#sv', tb); busy(b, true);
         api('students.update', d).then(function (r) { busy(b, false); if (!r.ok) { $('#e', tb).textContent = r.error; return; } toast('Saved'); load(); });

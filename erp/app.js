@@ -83,12 +83,14 @@
       '<h1 style="font-size:24px">School ERP</h1><p class="muted" style="margin:4px 0 20px">Sign in with your staff username.</p>' +
       '<div class="grid" style="gap:12px"><label>Username<input name="u" autocomplete="username" required autofocus></label>' +
       '<label>Password<input name="p" type="password" autocomplete="current-password" required></label></div>' +
-      '<label class="row" style="gap:8px;margin-top:14px;align-items:flex-start;color:var(--ink)"><input type="checkbox" name="agree" style="width:auto;margin-top:3px"><span class="small">I have read, understood and agree to the <a href="privacy.html" target="_blank">Privacy Policy</a> and <a href="privacy.html#duties" target="_blank">compliance towards the DPDP Act</a>.</span></label>' +
+      '<label class="row" style="gap:10px;margin-top:14px;align-items:flex-start;color:var(--ink);flex-wrap:nowrap;cursor:pointer"><input type="checkbox" name="agree" style="width:18px;height:18px;flex:none;margin-top:2px"><span class="small">I have read, understood and agree to the <a href="privacy.html" target="_blank">Privacy Policy</a> and <a href="privacy.html#duties" target="_blank">compliance towards the DPDP Act</a>.</span></label>' +
       '<div class="err" id="e">' + esc(msg || '') + '</div>' +
       '<button class="btn primary" style="width:100%;margin-top:16px" id="go">Sign in</button>' +
       '<p class="muted small" style="margin:14px 0 0">Forgot your password? Ask the Principal or Vice Principal to reset it.</p></form></div>';
+    setTimeout(function () { if (window.ERP && window.ERP.signinHelp) window.ERP.signinHelp($('#f')); }, 0);
     $('#f').onsubmit = function (e) {
       e.preventDefault();
+      if (!e.target.agree.checked) { $('#e').textContent = 'Please tick the box to agree to the Privacy Policy first.'; return; }
       var b = $('#go'); busy(b, true, 'Signing in…');
       api('auth.login', { username: e.target.u.value, password: e.target.p.value, agree: e.target.agree.checked }).then(function (r) {
         busy(b, false);
@@ -109,6 +111,7 @@
       '<div class="err" id="e"></div><button class="btn primary" style="width:100%;margin-top:16px" id="go">Save password</button>' +
       '<button type="button" class="btn" style="width:100%;margin-top:8px" id="out">Sign out</button></form></div>';
     $('#out').onclick = function () { signOut(); };
+    setTimeout(function () { if (window.ERP && window.ERP.signinHelp) window.ERP.signinHelp($('#f')); }, 0);
     $('#f').onsubmit = function (e) {
       e.preventDefault();
       var f = e.target;
@@ -694,7 +697,8 @@
     FeeGroups: { label: 'Fee groups (OLD / NEW STUDENT …)', screen: 'masters.fees', fields: [['name', 'Fee group'], ['description', 'Description']] },
     BankAccounts: { label: 'Bank accounts', screen: 'masters.fees', fields: [['name', 'Name'], ['bank', 'Bank'], ['last4', 'Last 4 digits of A/C'], ['purpose', 'Used for'], ['isDefault', 'Default for UPI / bank', ['false', 'true']]] },
     Designations: { label: 'Staff designations', screen: 'masters', fields: [['name', 'Designation'], ['kind', 'Teacher (T) / Staff (S)', ['T', 'S']], ['withSubject', 'Shows subject', ['false', 'true']], ['order', 'Order', 'number']] },
-    DocumentTypes: { label: 'Document types', screen: 'masters', fields: [['name', 'Document'], ['required', 'Required', ['false', 'true']]] }
+    DocumentTypes: { label: 'Document types', screen: 'masters', fields: [['name', 'Document'], ['required', 'Required', ['false', 'true']]] },
+    StudentFields: { label: 'Student form — extra fields', screen: 'masters', fields: [['name', 'Field name (e.g. Samagra ID)'], ['type', 'Type', ['text', 'number', 'date', 'mobile', 'choice']], ['options', 'Choices (for "choice", with commas)'], ['required', 'Required', ['false', 'true']], ['onAdd', 'Show on "Add a student"', ['false', 'true']], ['order', 'Order', 'number']] }
   };
   VIEWS.masters = function (v) {
     var tables = Object.keys(MASTER_DEFS).filter(function (t) { return can(MASTER_DEFS[t].screen); });

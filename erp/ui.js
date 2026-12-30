@@ -67,6 +67,27 @@
     });
   };
   E.xlsx = function (file, sheet, columns, rows, textCols) { if (!window.XLSX_MINI) { E.toast('Excel writer not loaded.'); return; } window.XLSX_MINI.download(file, sheet, columns, rows, textCols); };
+  E.signinHelp = function (root) {
+    /* Sign-in pages (30 Dec 2026): an eye to show / hide the password, and the Sign in button stays off until the
+       Privacy Policy / DPDP box is ticked. */
+    root = root || document;
+    Array.prototype.slice.call(root.querySelectorAll('input[type=password]')).forEach(function (inp) {
+      if (inp.getAttribute('data-eye')) return; inp.setAttribute('data-eye', '1');
+      var box = document.createElement('span'); box.className = 'pwbox'; inp.parentNode.insertBefore(box, inp); box.appendChild(inp);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pweye'; b.setAttribute('aria-label', 'Show password'); b.title = 'Show password';
+      var eye = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+      var shut = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.9 17.9A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="M1 1l22 22"/></svg>';
+      b.innerHTML = eye;
+      b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.innerHTML = show ? shut : eye; b.title = show ? 'Hide password' : 'Show password'; b.setAttribute('aria-label', b.title); inp.focus(); };
+      box.appendChild(b);
+    });
+    var ag = root.querySelector('input[name=agree], #ag'), go = root.querySelector('#go');
+    if (ag && go && !ag.getAttribute('data-gate')) {
+      ag.setAttribute('data-gate', '1');
+      var set = function () { go.disabled = !ag.checked; go.classList.toggle('gated', !ag.checked); go.title = ag.checked ? '' : 'Tick the box above to sign in'; };
+      ag.addEventListener('change', set); set();
+    }
+  };
   E.qr = function (text, cell) { if (!window.qrcode) return ''; var q = window.qrcode(0, 'M'); q.addData(String(text)); q.make(); return q.createSvgTag({ cellSize: cell || 3, margin: 0, scalable: true }); };
   E.logo = function () { return new URL('logo.png', location.href).href; };
   /** School header used on every printed page. */
