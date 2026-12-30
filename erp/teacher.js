@@ -63,7 +63,7 @@
   function more() {
     document.body.classList.add('more');
     var f = document.createElement('iframe'); f.className = 'morefr'; f.title = 'All features';
-    f.src = '/erp/index.html?embed=teacher#/menu';
+    f.src = '/erp/index.html?embed=teacher#/' + (S.moreRoute || 'menu'); S.moreRoute = null;
     app.appendChild(f);
   }
   window.addEventListener('message', function (e) { if (e.origin === location.origin && e.data && e.data.ccds === 'signin') signOut(); });
@@ -95,13 +95,13 @@
   }
   function today(v) {
     var wish = (S.wishes || []).map(function (w) { return '<div class="wish' + (/nniversary/.test(w.kind) ? ' ann' : '') + '"><div class="conf" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="wem">' + ({ staff: '🎉', staffAnniversary: '💐', work: '🌟' }[w.kind] || '🎉') + '</div><div><div class="wt">' + ({ staff: 'Happy Birthday!', staffAnniversary: 'Happy Anniversary!', work: 'Congratulations!' }[w.kind] || 'Best wishes!') + '</div><div class="wx">' + esc(w.text) + '</div></div></div>'; }).join('');
-    var QT = [['att', 'check', 'Attendance', 'attendance', 'g'], ['lms', 'book', 'Homework', 'homework', 'r'], ['marks', 'pen', 'Marks', 'marks', 'b'], ['me', 'leaf', 'Leave', 'leave', 'y']].filter(function (q) { return on(q[3]); });
+    var QT = [['att', 'check', 'Attendance', 'attendance', 'g'], ['lms', 'book', 'Homework', 'homework', 'r'], ['x:plans', 'cal', 'Lesson plan', 'homework', 'p'], ['x:qbank', 'test', 'Question bank', 'homework', 't'], ['marks', 'pen', 'Marks', 'marks', 'b'], ['lms:syl', 'chart', 'Syllabus', 'syllabus', 'o'], ['me', 'leaf', 'Leave', 'leave', 'y'], ['x:tests', 'trophy', 'Online tests', 'homework', 'k']].filter(function (q) { return on(q[3]); });
     v.innerHTML = wish + (on('counters') ? '<div class="ctr" id="ctr"><div class="c1"><span>Attendance saved</span><b>…</b></div><div class="c2"><span>Homework posted</span><b>…</b></div><div class="c3"><span>Online classes</span><b>…</b></div><div class="c4"><span>New notices</span><b>…</b></div></div>' : '') +
       '<div class="card"><div class="row sp"><h2 class="h">' + P.ic('clock', 18) + ' Today’s periods</h2><span class="muted small" id="tot"></span></div><div id="pl" class="muted small">Loading…</div></div>' +
       (QT.length ? '<div class="qgrid">' + QT.map(function (q) { return '<button class="q ' + q[4] + '" data-go="' + q[0] + '"><span class="qi">' + P.ic(q[1], 24) + '</span>' + q[2] + '</button>'; }).join('') + '</div>' : '') +
       (on('online') ? '<div class="card"><div class="row sp"><h2 class="h">' + P.ic('video', 18) + ' Online classes</h2><button class="btn small" id="olp">+ Put online</button></div><div id="olf"></div><div id="oll" class="muted small" style="margin-top:6px">Loading…</div></div>' : '') +
       (on('homework') ? '<div class="card"><h2 class="h">' + P.ic('test', 18) + ' To check</h2><div id="tc" class="muted small">Loading…</div></div>' : '') + (on('notices') ? '<div class="card"><h2 class="h">' + P.ic('bell', 18) + ' Notices</h2><div id="nl" class="muted small">Loading…</div></div>' : '');
-    $$('[data-go]', v).forEach(function (b) { b.onclick = function () { S.tab = b.getAttribute('data-go'); shell(); }; });
+    $$('[data-go]', v).forEach(function (b) { b.onclick = function () { var g = b.getAttribute('data-go').split(':'); if (g[0] === 'x') { S.moreRoute = g[1]; S.backTab = 'today'; S.tab = 'more'; } else { S.tab = g[0]; S.sub = g[1] || null; } shell(); }; });
     if ($('#ctr', v)) call('teacher.today', {}).then(function (c) { var el = $('#ctr', v); if (!el) return; el.innerHTML = '<div class="c1" data-g="att"><span class="ci">' + P.ic('check', 20) + '</span><span>Attendance saved</span><b>' + (c.attendance.of ? c.attendance.saved + '<small>/' + c.attendance.of + '</small>' : '—') + '</b></div><div class="c2" data-g="lms"><span class="ci">' + P.ic('book', 20) + '</span><span>Homework posted</span><b>' + c.homework + '</b>' + (c.scheduled ? '<em>' + c.scheduled + ' scheduled</em>' : '') + '</div><div class="c3" data-g="online"><span class="ci">' + P.ic('video', 20) + '</span><span>Online classes</span><b>' + c.online + '</b></div><div class="c4" data-g="notices"><span class="ci">' + P.ic('bell', 20) + '</span><span>New notices</span><b>' + c.notices + '</b></div>';
       $$('[data-g]', el).forEach(function (b) { b.onclick = function () { var g = b.getAttribute('data-g'); if (g === 'online') { var o = $('#olf', v); if (o) o.scrollIntoView({ behavior: 'smooth' }); return; } if (g === 'notices') { var n = $('#nl', v); if (n) n.scrollIntoView({ behavior: 'smooth' }); return; } S.tab = g; shell(); }; }); }).catch(function () { var el = $('#ctr', v); if (el) el.remove(); });
     if (on('online')) online(v);
@@ -164,9 +164,10 @@
       if (!opts.length) { v.innerHTML = '<div class="card muted">No class or subject is given to you yet (Who teaches what).</div>'; return; }
       var cur = S.lms ? S.lms.sectionId + '|' + S.lms.subjectId : opts[0].k, o = opts.filter(function (x) { return x.k === cur; })[0] || opts[0]; S.lms = { sectionId: o.sectionId, subjectId: o.subjectId };
       var view = S.sub || (on('homework') ? 'posts' : 'syl');
-      v.innerHTML = '<div class="card" style="padding:10px"><select id="cs" style="margin:0">' + opts.map(function (x) { return '<option value="' + x.k + '"' + (x.k === o.k ? ' selected' : '') + '>' + esc(x.t) + '</option>'; }).join('') + '</select><div class="seg" style="margin-top:8px"><button data-s="posts" class="' + (view === 'posts' ? 'on' : '') + '">Posts</button><button data-s="new" class="' + (view === 'new' ? 'on' : '') + '">+ New</button><button data-s="doubts" class="' + (view === 'doubts' ? 'on' : '') + '">Doubts</button>' + (on('syllabus') ? '<button data-s="syl" class="' + (view === 'syl' ? 'on' : '') + '">Syllabus</button>' : '') + '</div></div><div id="lb"></div>';
+      v.innerHTML = '<div class="card" style="padding:10px"><select id="cs" style="margin:0">' + opts.map(function (x) { return '<option value="' + x.k + '"' + (x.k === o.k ? ' selected' : '') + '>' + esc(x.t) + '</option>'; }).join('') + '</select><div class="seg" style="margin-top:8px"><button data-s="posts" class="' + (view === 'posts' ? 'on' : '') + '">Posts</button><button data-s="new" class="' + (view === 'new' ? 'on' : '') + '">+ New</button><button data-s="doubts" class="' + (view === 'doubts' ? 'on' : '') + '">Doubts</button>' + (on('homework') ? '<button data-x="plans">Lesson plan</button><button data-x="qbank">Questions</button>' : '') + (on('syllabus') ? '<button data-s="syl" class="' + (view === 'syl' ? 'on' : '') + '">Syllabus</button>' : '') + '</div></div><div id="lb"></div>';
       $('#cs').onchange = function () { var k = this.value.split('|'); S.lms = { sectionId: k[0], subjectId: k[1] }; lms(v); };
       $$('[data-s]', v).forEach(function (b) { b.onclick = function () { S.sub = b.getAttribute('data-s'); lms(v); }; });
+      $$('[data-x]', v).forEach(function (b) { b.onclick = function () { S.moreRoute = b.getAttribute('data-x'); S.backTab = 'lms'; S.tab = 'more'; shell(); }; });
       var lb = $('#lb');
       if (view === 'new') return newPost(lb);
       if (view === 'syl') return tSyllabus(lb);

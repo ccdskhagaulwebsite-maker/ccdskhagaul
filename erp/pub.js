@@ -15,12 +15,21 @@
       });
       if (!P._pushWired) {
         P._pushWired = true;
-        PN.addListener('registration', function (t) { try { localStorage.setItem('ccdsPushToken', t.value); } catch (e) {} (P._pushCall || call)('push.register', { token: t.value, platform: (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || '' }).catch(function () {}); });
+        PN.addListener('registration', function (t) { P._pushState = 'token'; try { localStorage.setItem('ccdsPushToken', t.value); } catch (e) {} (P._pushCall || call)('push.register', { token: t.value, platform: (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || '' }).then(function () { P._pushState = 'saved'; }).catch(function (r) { P._pushState = 'save failed: ' + ((r && r.error) || r); }); });
+        PN.addListener('registrationError', function (e) { P._pushState = 'error: ' + ((e && (e.error || e.message)) || JSON.stringify(e)); });
         PN.addListener('pushNotificationActionPerformed', function (a) { var u = a && a.notification && a.notification.data && a.notification.data.url; if (u && u.charAt(0) === '/') location.href = u; });
       }
       P._pushCall = call;
-      PN.checkPermissions().then(function (s) { return s.receive === 'granted' ? s : PN.requestPermissions(); }).then(function (s) { if (s.receive === 'granted') PN.register(); }).catch(function () {});
+      PN.checkPermissions().then(function (s) { return s.receive === 'granted' ? s : PN.requestPermissions(); }).then(function (s) { P._pushPerm = s.receive; if (s.receive === 'granted') { P._pushState = 'asking'; return PN.register(); } P._pushState = 'notifications not allowed on this phone'; }).catch(function (e) { P._pushState = 'error: ' + ((e && e.message) || e); });
     } catch (e) {}
+  };
+  /** For ERP ▸ Phone app: what this phone says about notifications. */
+  P.pushCheck = function () {
+    var cap = window.Capacitor, out = { inApp: P.native(), platform: cap && cap.getPlatform ? cap.getPlatform() : 'web', plugin: !!P._pn, permission: P._pushPerm || '', state: P._pushState || '', token: '' };
+    try { out.token = (localStorage.getItem('ccdsPushToken') || '').slice(0, 12); } catch (e) {}
+    if (!out.plugin && out.inApp) { try { var x = (cap.Plugins && cap.Plugins.PushNotifications) || (window.capacitorExports && window.capacitorExports.registerPlugin('PushNotifications')); out.plugin = !!x; } catch (e) { out.pluginError = String(e && e.message || e); } }
+    out.headers = cap && cap.PluginHeaders ? cap.PluginHeaders.map(function (h) { return h.name; }).join(', ') : '';
+    return out;
   };
   /** Before signing out: this phone stops getting this login's notifications. */
   P.pushOff = function (call) { if (!P.native()) return Promise.resolve(); var t = ''; try { t = localStorage.getItem('ccdsPushToken') || ''; } catch (e) {} return t ? call('push.unregister', { token: t }).catch(function () {}) : Promise.resolve(); };

@@ -14,11 +14,16 @@
   }
   function classOf(sid) { return (E.L().sections.filter(function (x) { return x.id === sid; })[0] || {}).classId; }
   function mine() { return E.call('lms.classes', {}); }
+  /** Empty screen: a teacher has no class yet; the Principal / VP / admin sees why the school has none yet. */
+  function noClass() {
+    var head = S.user && (S.user.superAdmin || ['sa', 'pr', 'ad'].indexOf(S.user.kind) >= 0);
+    return head ? '<div class="card"><b>Nothing to check yet.</b><p class="muted" style="margin:6px 0 0">As Principal / VP you see every class here — lesson plans, LMS posts and question banks of all teachers. They appear as soon as subjects are set for the classes: <a href="#/subjects">Subjects per class</a> and <a href="#/teachers">Who teaches what</a>.</p></div>' : '<div class="card">No class is given to you yet. Please ask the office to add you in “Who teaches what”.</div>';
+  }
 
   /* ---------- weekly plan ---------- */
   VIEWS.plans = function (v) {
     mine().then(function (m) {
-      if (!m.length) { v.innerHTML = E.page('Online learning', 'Weekly lesson plan') + '<div class="card">No class is given to you yet.</div>'; return; }
+      if (!m.length) { v.innerHTML = E.page('Online learning', 'Weekly lesson plan') + noClass(); return; }
       LQ.week = LQ.week || E.today();
       v.innerHTML = E.page('Online learning', 'Weekly lesson plan', '<button class="btn" id="syl">Syllabus</button>') + picker(v, m, function () { VIEWS.plans(v); }, E.fld('Week of', '<input type="date" id="lw" value="' + LQ.week + '">')) + '<div id="pb">Loading…</div>';
       $('#lw', v).onchange = function () { LQ.week = this.value; VIEWS.plans(v); };
@@ -60,7 +65,7 @@
   /* ---------- LMS class page ---------- */
   VIEWS.lms = function (v) {
     mine().then(function (m) {
-      if (!m.length) { v.innerHTML = E.page('Online learning', 'LMS') + '<div class="card">No class is given to you yet.</div>'; return; }
+      if (!m.length) { v.innerHTML = E.page('Online learning', 'LMS') + noClass(); return; }
       var tab = S.lmTab || 'stream';
       v.innerHTML = E.page('Online learning', 'LMS class', '<button class="btn primary" id="np">+ Post</button>') + picker(v, m, function () { VIEWS.lms(v); }) + '<div id="lb">Loading…</div>';
       E.call('lms.class', { sectionId: LQ.sectionId, subjectId: LQ.subjectId }).then(function (d) {
@@ -92,7 +97,7 @@
   /* ---------- question bank & online tests ---------- */
   VIEWS.qbank = function (v) {
     mine().then(function (m) {
-      if (!m.length) { v.innerHTML = E.page('Online learning', 'Question bank') + '<div class="card">No class is given to you yet.</div>'; return; }
+      if (!m.length) { v.innerHTML = E.page('Online learning', 'Question bank') + noClass(); return; }
       v.innerHTML = E.page('Online learning', 'Question bank', '<button class="btn" id="pm">Paste many</button><button class="btn primary" id="nq">+ Question</button>', 'Five kinds: choose one, choose all correct, true / false, fill in the blank (other answers with |), short answer (teacher marks).') + picker(v, m, function () { VIEWS.qbank(v); }) + '<div id="qb">Loading…</div>';
       var cid = classOf(LQ.sectionId);
       E.call('qb.list', { classId: cid, subjectId: LQ.subjectId }).then(function (d) {

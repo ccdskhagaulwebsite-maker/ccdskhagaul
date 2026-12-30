@@ -120,3 +120,4 @@ body.v2{background:#F7F1EC;background-image:radial-gradient(1200px 400px at 50% 
 .chr.done .chn{background:#E5F6EC;color:#1d8a4a}.chr.started .chn{background:#FFF5D1;color:#9a6a00}.chr.done b{color:#1d6b3a}
 .tch{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f4eee9}.tch:last-child{border-bottom:0}.tch .tb{display:flex;gap:4px;flex:none}.tch .tb button{border:1px solid #eee5df;background:#fff;border-radius:10px;padding:6px 9px;font:700 11.5px Inter,sans-serif;color:#7a6e6b;cursor:pointer}
 .tch .tb button.on.s{background:#FFF5D1;border-color:#ffe08a;color:#8a5d00}.tch .tb button.on.d{background:#1d8a4a;border-color:#1d8a4a;color:#fff}
+.v2 .morefr{bottom:calc(84px + env(safe-area-inset-bottom));height:calc(100% - 84px - env(safe-area-inset-bottom))}
