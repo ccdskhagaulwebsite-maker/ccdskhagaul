@@ -14,19 +14,28 @@
       Promise.all([api('setup.screens', {}), api('setup.roles', {}), api('setup.users', {})]).then(function (x) {
         if (!x[0].ok || !x[1].ok || !x[2].ok) { v.innerHTML = '<div class="card">' + esc((x[0].error || x[1].error || x[2].error)) + '</div>'; return; }
         st.meta = x[0].data; st.users = x[2].data;
-        st.kinds = st.meta.kinds.map(function (k) { var r = x[1].data.filter(function (y) { return y.kind === k.kind && String(y.retired) !== 'true'; })[0]; return r ? Object.assign({}, k, { role: r }) : null; }).filter(Boolean);
+        st.kinds = st.meta.kinds.map(function (k) { var r = x[1].data.filter(function (y) { return y.kind === k.kind && String(y.retired) !== 'true' && String(y.custom) !== 'true'; })[0]; return r ? Object.assign({}, k, { role: r }) : null; }).filter(Boolean);
+        // kinds made by the school (e.g. Fee Collector) come after the built-in ones, before Parents
+        var BASEN = { ad: 'Administrator', fi: 'Finance Office', of: 'Office', te: 'Teachers' };
+        var cust = x[1].data.filter(function (y) { return String(y.custom) === 'true' && String(y.retired) !== 'true'; }).map(function (r) {
+          var b = st.meta.kinds.filter(function (k) { return k.kind === r.base; })[0] || {};
+          return { kind: r.id, name: r.name, custom: true, off: String(r.active) === 'false', base: r.base, rank: Math.min(b.rank || 30, 60), text: (r.description ? r.description + ' ' : '') + '(Made by the school, started from ' + (BASEN[r.base] || r.base) + ' — follows its everyday rules.)', role: r };
+        });
+        var pi = st.kinds.map(function (k) { return k.kind; }).indexOf('pa'); if (pi < 0) pi = st.kinds.length;
+        st.kinds = st.kinds.slice(0, pi).concat(cust, st.kinds.slice(pi));
         if (!st.sel) st.sel = (st.kinds[1] || st.kinds[0]).kind;
         draw();
       });
     }
     function kindOf(roleId) { return st.kinds.filter(function (k) { return k.role.id === roleId; })[0]; }
-    function canManage(k) { if (!k) return false; return k.rank >= 60 ? !!S.user.owner : edit; }
+    function canManage(k) { if (!k) return false; if (k.custom) return !!S.user.superAdmin && (k.base !== 'ad' || !!S.user.owner); return k.rank >= 60 ? !!S.user.owner : edit; }
     function draw() {
       var sel = st.kinds.filter(function (k) { return k.kind === st.sel; })[0];
       var staff = st.users.filter(function (u) { var k = kindOf(u.roleId); return !k || k.kind !== 'pa'; });
       v.innerHTML = '<section class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="muted small">Setup</div><h1>Users &amp; access</h1><p class="muted small" style="margin:4px 0 0">Pick a kind of user when you create a login — the access comes with it.</p></div>' + (edit ? '<button class="btn primary" id="add">+ Add a user</button>' : '') + '</section>' +
-        '<div class="row">' + st.kinds.map(function (k) { var n = st.users.filter(function (u) { return u.roleId === k.role.id; }).length; return '<button class="btn' + (k.kind === st.sel ? ' primary' : '') + '" data-k="' + k.kind + '" style="flex-direction:column;align-items:flex-start;gap:0"><b>' + esc(k.name) + '</b><span class="small" style="opacity:.75">' + (k.kind === 'pa' ? 'parent app' : n + ' login' + (n === 1 ? '' : 's')) + '</span></button>'; }).join('') + '</div>' +
-        '<section class="card"><div class="small" style="font-weight:800;color:var(--red);letter-spacing:.08em">' + esc(sel.name.toUpperCase()) + '</div><p style="margin:4px 0 0">' + esc(sel.text) + '</p><div class="row small" style="margin-top:10px;gap:14px">' + ['-', 'S', 'W', 'F'].map(function (l) { return '<span><span class="pill" style="' + PILL[l][1] + '">' + PILL[l][0] + '</span> ' + { '-': 'hidden', S: 'open & print', W: 'day-to-day entry', F: 'also approve, cancel, unlock' }[l] + '</span>'; }).join('') + '</div></section>' +
+        '<div class="row">' + st.kinds.map(function (k) { var n = st.users.filter(function (u) { return u.roleId === k.role.id; }).length; return '<button class="btn' + (k.kind === st.sel ? ' primary' : '') + '" data-k="' + k.kind + '" style="flex-direction:column;align-items:flex-start;gap:0"><b>' + esc(k.name) + '</b><span class="small" style="opacity:.75">' + (k.kind === 'pa' ? 'parent app' : n + ' login' + (n === 1 ? '' : 's')) + (k.off ? ' · off' : '') + '</span></button>'; }).join('') + (S.user.superAdmin ? '<button class="btn" id="addk" style="border-style:dashed">+ Add a kind of user</button>' : '') + '</div>' +
+        '<section class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div><div class="small" style="font-weight:800;color:var(--red);letter-spacing:.08em">' + esc(sel.name.toUpperCase()) + (sel.off ? ' <span class="pill">switched off</span>' : '') + '</div><p style="margin:4px 0 0">' + esc(sel.text) + '</p></div>' +
+          (sel.custom && canManage(sel) ? '<div class="row" style="gap:6px"><button class="btn small" id="kren">Rename</button><button class="btn small" id="koff">' + (sel.off ? 'Switch on' : 'Switch off') + '</button><button class="btn small" id="kdel">Delete</button></div>' : '') + '</div><div class="row small" style="margin-top:10px;gap:14px">' + ['-', 'S', 'W', 'F'].map(function (l) { return '<span><span class="pill" style="' + PILL[l][1] + '">' + PILL[l][0] + '</span> ' + { '-': 'hidden', S: 'open & print', W: 'day-to-day entry', F: 'also approve, cancel, unlock' }[l] + '</span>'; }).join('') + '</div></section>' +
         '<section class="card" style="padding:0"><div class="tablebox"><table><thead><tr><th>What they can reach</th>' + st.kinds.map(function (k) { return '<th style="text-align:center' + (k.kind === st.sel ? ';background:#FFF4CC' : '') + '">' + esc(k.name) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         st.meta.areas.map(function (a) {
           return '<tr><td><b>' + esc(a.name) + '</b><div class="small muted">' + esc(a.sub) + '</div></td>' + st.kinds.map(function (k) {
@@ -44,6 +53,16 @@
           return '<tr><td><b>' + esc(u.username) + '</b></td><td>' + esc(u.name) + '</td><td>' + esc(k ? k.name : u.roleName + ' (old role)') + '</td><td class="small" style="color:var(--red-d)">' + esc((u.extras || []).map(function (x) { return (st.meta.extras.filter(function (e) { return e[0] === x; })[0] || [x, x])[1]; }).join(', ')) + ((u.hidden || []).length ? '<div class="muted">' + u.hidden.length + ' section' + (u.hidden.length > 1 ? 's' : '') + ' hidden</div>' : '') + '</td><td class="small">' + esc(u.lastLogin ? new Date(u.lastLogin).toLocaleString('en-IN') : 'Never') + '</td><td>' + (u.locked ? '<span class="pill r">Locked</span>' : active ? '<span class="pill g">Active</span>' : '<span class="pill">Off</span>') + (String(u.mustChange) === 'true' ? ' <span class="pill y">Temp password</span>' : '') + '</td><td style="white-space:nowrap">' + (mine && u.id !== S.user.id ? '<button class="btn small" data-ed="' + esc(u.id) + '">Edit</button> ' : '') + (mine ? '<button class="btn small" data-reset="' + esc(u.id) + '">Reset password</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></section>';
       $$('[data-k]', v).forEach(function (b) { b.onclick = function () { st.sel = b.getAttribute('data-k'); draw(); }; });
+      var ak = $('#addk', v); if (ak) ak.onclick = function () {
+        var bases = [['of', 'Office'], ['fi', 'Finance Office'], ['te', 'Teachers']].concat(S.user.owner ? [['ad', 'Administrator']] : []);
+        E.ask('Add a kind of user', E.fld('Name', E.inp('name', '', 'placeholder="e.g. Fee Collector" required'), true) + E.fld('What they do', E.inp('description', '', 'placeholder="e.g. Fee collection and reporting"'), true) + E.fld('Start from', '<select name="base">' + E.opt(bases, 'of') + '</select>', true) + '<p class="muted small" style="grid-column:1/-1;margin:0">It starts with the same sections as the kind you pick, and follows its everyday rules. Then change its sections in the grid.</p>', 'Add kind').then(function (fm) {
+          if (!fm) return; api('setup.addKind', fm).then(function (r) { if (!r.ok) { toast(r.error); return; } st.sel = r.data.id; toast('Added — now set its sections'); load(); });
+        });
+      };
+      var sel0 = st.kinds.filter(function (k) { return k.kind === st.sel; })[0];
+      if ($('#kren', v)) $('#kren', v).onclick = function () { E.ask('Rename ' + sel0.name, E.fld('Name', E.inp('name', sel0.name), true) + E.fld('What they do', E.inp('description', sel0.role.description || ''), true), 'Save').then(function (fm) { if (fm) api('setup.updateKind', Object.assign({ id: sel0.role.id }, fm)).then(function (r) { if (!r.ok) { toast(r.error); return; } toast('Saved'); load(); }); }); };
+      if ($('#koff', v)) $('#koff', v).onclick = function () { api('setup.updateKind', { id: sel0.role.id, active: !!sel0.off }).then(function (r) { if (!r.ok) { toast(r.error); return; } toast(sel0.off ? 'Switched on' : 'Switched off'); load(); }); };
+      if ($('#kdel', v)) $('#kdel', v).onclick = function () { E.confirmBox('Delete the kind "' + sel0.name + '"? Only possible when no login uses it.', 'Delete').then(function (y) { if (y) api('setup.updateKind', { id: sel0.role.id, remove: true }).then(function (r) { if (!r.ok) { toast(r.error); return; } st.sel = null; toast('Deleted'); load(); }); }); };
       var ordr = $('#ordr', v); if (ordr) ordr.onchange = function () { api('fees.orderRule', { on: ordr.checked }).then(function (r) { if (!r.ok) { toast(r.error); return; } S.boot.settings.feeOrderRule = String(r.data.on); toast(r.data.on ? 'Oldest-first is on' : 'Oldest-first is off — the office can take any month'); draw(); }); };
       $$('[data-a]', v).forEach(function (b) {
         if (b.disabled) return;
@@ -66,7 +85,7 @@
       var add = $('#add', v); if (add) add.onclick = function () { editUser(null); };
     }
     function editUser(u) {
-      var kinds = st.kinds.filter(function (k) { return k.kind !== 'pa' && canManage(k); });
+      var kinds = st.kinds.filter(function (k) { return k.kind !== 'pa' && canManage(k) && (!k.off || (u && k.role.id === u.roleId)); });
       var cur = u ? kindOf(u.roleId) : kinds.filter(function (k) { return k.kind === 'of'; })[0] || kinds[0];
       var active = u ? !(u.active === false || String(u.active).toLowerCase() === 'false') : true;
       var m = document.createElement('div');
