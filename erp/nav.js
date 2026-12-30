@@ -88,6 +88,7 @@
     ['settings', 'School settings', IC.gear, 'setup.settings'],
     ['privacy', 'Data privacy', I.shield, heads],
     ['masters', 'Masters', IC.grid, 'masters'],
+    ['sessions', 'Sessions', IC.clock, function () { return S.user.superAdmin || ['sa', 'pr', 'ad', 'of', 'fi'].indexOf(S.user.kind) >= 0; }],
     ['activity', 'Activity log', IC.clock, 'activity']
   ];
   E.NAV.length = 0; NAV.forEach(function (n) { E.NAV.push(n); });

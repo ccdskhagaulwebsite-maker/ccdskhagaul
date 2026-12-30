@@ -183,14 +183,59 @@
       '<div style="flex:1"></div><a href="#" id="signout">' + icon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>') + 'Sign out</a></nav>' +
       '<main class="main"><header class="top">' +
       '<div class="search">' + icon(IC.search) + '<input id="q" placeholder="Search a student — admission no., name or mobile" aria-label="Search students" autocomplete="off"><div class="results" id="qr" hidden></div></div>' +
-      '<span class="chip">Session ' + esc(S.boot.settings.currentSession || '') + '</span>' +
+      sessionPicker() +
       '<div class="who"><span class="avatar">' + esc(initials(u.name)) + '</span><span><b>' + esc(u.name) + '</b><br><span class="muted">' + esc(u.role) + '</span></span></div>' +
-      '</header><div id="view">' + content + '</div></main></div>';
+      '</header>' + sessionBanner() + '<div id="view">' + content + '</div></main></div>';
   }
 
   function initials(n) { return String(n || '?').split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
 
+  /* Session picker in the top bar. Current session by default; the next one once it is opened; earlier ones read-only. */
+  function curSes() { return S.boot.settings.currentSession || ''; }
+  function nextSes() { var y = Number(String(curSes()).slice(0, 4)); return y ? (y + 1) + '-' + String(y + 2).slice(2) : ''; }
+  var viewSession = function () {
+    var v = S.viewSession;
+    if (v && (v === curSes() || (v > curSes() && (v !== nextSes() || String(S.boot.settings.nextSessionOpen) !== 'true')))) { S.viewSession = ''; try { sessionStorage.removeItem('ccdsViewSession'); } catch (e) {} v = ''; }
+    return v || curSes();
+  };
+  var viewState = function () { var v = viewSession(); return v === curSes() ? 'running' : v > curSes() ? 'next' : 'past'; };
+  try { S.viewSession = sessionStorage.getItem('ccdsViewSession') || ''; } catch (e) {}
+  function sesList() {
+    var c = curSes(), n = nextSes(), out = [];
+    if (String(S.boot.settings.nextSessionOpen) === 'true') out.push([n, 'Admissions & advance fees']);
+    out.push([c, 'Running now']);
+    (S.pastSessions || []).forEach(function (p) { out.push([p, 'Earlier — read only']); });
+    return out;
+  }
+  function sessionPicker() {
+    var v = viewSession();
+    if (S.viewSession && !sesList().some(function (x) { return x[0] === S.viewSession; }) && !(S.pastSessions || []).length) { /* list not loaded yet */ }
+    return '<div class="sespick"><button type="button" class="chip" id="sesb" aria-haspopup="true">Session <b>' + esc(v) + '</b> ▾</button><div class="sesmenu" id="sesm" hidden></div></div>';
+  }
+  function sessionBanner() {
+    var st = viewState(), v = viewSession();
+    if (st === 'running') return '';
+    return '<div class="sesban ' + st + '"><span>' + (st === 'next' ? 'You are looking at <b>' + esc(v) + '</b> — the next session. New admissions and fees taken here go to the ' + esc(v) + ' books.' : 'You are looking at <b>' + esc(v) + '</b> — an earlier session, read only. Students and classes are shown as they were that year.') + '</span><button class="btn small" id="sesback">Back to ' + esc(curSes()) + '</button></div>';
+  }
+  function setViewSession(ses) {
+    S.viewSession = ses === curSes() ? '' : ses;
+    try { if (S.viewSession) sessionStorage.setItem('ccdsViewSession', S.viewSession); else sessionStorage.removeItem('ccdsViewSession'); } catch (e) {}
+    S.stuQ = null; S.fsQ = null; S.duQ = null; S.drQ = null; route();
+  }
+  function wireSessionPicker() {
+    var b = $('#sesb'), m = $('#sesm'); if (!b) return;
+    b.onclick = function (e) {
+      e.stopPropagation();
+      var draw = function () { var v = viewSession(); m.innerHTML = sesList().map(function (x) { return '<button data-ses="' + esc(x[0]) + '" class="' + (x[0] === v ? 'on' : '') + '"><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></button>'; }).join('') + (can('setup.settings') || S.user.superAdmin || ['pr', 'ad', 'of', 'fi'].indexOf(S.user.kind) >= 0 ? '<a href="#/sessions">Manage sessions…</a>' : '');
+        $$('[data-ses]', m).forEach(function (x) { x.onclick = function () { m.hidden = true; setViewSession(x.getAttribute('data-ses')); }; }); };
+      m.hidden = !m.hidden; if (m.hidden) return; draw();
+      if (!S.pastLoaded) api('students.sessions', {}).then(function (r) { if (r.ok) { S.pastSessions = r.data.past || []; S.pastLoaded = true; if (r.data.next) S.boot.settings.nextSessionOpen = 'true'; draw(); } });
+    };
+    document.addEventListener('click', function () { if (m) m.hidden = true; }, { once: true });
+    var bk = $('#sesback'); if (bk) bk.onclick = function () { setViewSession(curSes()); };
+  }
   function wireShell() {
+    wireSessionPicker();
     if (EMBED) return;
     $('#signout').onclick = function (e) { e.preventDefault(); signOut(); };
     $$('.side .gh').forEach(function (b) { b.onclick = function () {
@@ -210,7 +255,8 @@
           if (!r.ok) return;
           qr.hidden = false;
           qr.innerHTML = r.data.length ? r.data.map(function (s) {
-            return '<button data-id="' + esc(s.id) + '"><b>' + esc(s.admissionNo) + '</b><span>' + esc(s.name) + '<br><span class="muted small">' + esc(s.className + (s.section ? '-' + s.section : '')) + ' · ' + esc(s.fatherName || '') + ' · ' + esc(s.mobile || '') + '</span></span></button>';
+            var tag = s.status === 'upcoming' ? ' <span class="pill b">Admitted for ' + esc(s.joinSession) + '</span>' : (s.status && s.status !== 'active') ? ' <span class="pill r">Left' + (s.leftOn ? ' ' + esc(E.d ? E.d(s.leftOn) : s.leftOn) : '') + '</span>' : '';
+            return '<button data-id="' + esc(s.id) + '"><b>' + esc(s.admissionNo) + '</b><span>' + esc(s.name) + tag + '<br><span class="muted small">' + (s.status && s.status !== 'active' && s.status !== 'upcoming' ? 'Last class ' : '') + esc(s.className + (s.section ? '-' + s.section : '')) + ' · ' + esc(s.fatherName || '') + ' · ' + esc(s.mobile || '') + '</span></span></button>';
           }).join('') : '<div style="padding:12px 14px" class="muted">No student found.</div>';
           $$('button', qr).forEach(function (b) {
             b.onclick = function () {
@@ -810,7 +856,7 @@
   };
 
   /* ---------- shared with the other screen files (fees.js, students.js) ---------- */
-  window.ERP = { S: S, api: api, esc: esc, $: $, $$: $$, rs: rs, today: today, can: can, toast: toast, icon: icon, IC: IC, busy: busy,
+  window.ERP = { viewSession: viewSession, viewState: viewState, setViewSession: setViewSession, S: S, api: api, esc: esc, $: $, $$: $$, rs: rs, today: today, can: can, toast: toast, icon: icon, IC: IC, busy: busy,
     confirmBox: confirmBox, infoBox: infoBox, MONTHS: MONTHS, VIEWS: VIEWS, NAV: NAV, route: route, refreshBoot: refreshBoot,
     className: className, heads: heads, headBy: headBy, initials: initials, MASTER_DEFS: MASTER_DEFS };
 

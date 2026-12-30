@@ -242,9 +242,18 @@
     if (S.prClass) { promoClass(v, S.prClass); return; }
     E.call('promo.overview', {}).then(function (d) {
       v.innerHTML = E.page('Students', 'Promotion & new session', d.canStart ? '<button class="btn primary" id="go">Start session ' + esc(d.next) + '</button>' : '', 'Everyone is PROMOTED by default — change only the exceptions. Office saves; the Principal / VP confirm each class. When every class is confirmed, the Principal / VP start the new session.') +
+        '<section class="card" id="nxs"></section>' +
         '<section class="card"><div class="row" style="justify-content:space-between"><b>' + d.confirmed + ' of ' + d.total + ' classes confirmed</b><span class="muted small">Session ' + esc(d.session) + ' → ' + esc(d.next) + '</span></div><div class="bar" style="margin-top:8px"><i style="width:' + (d.total ? d.confirmed / d.total * 100 : 0) + '%"></i></div></section>' +
         '<div class="grid g4">' + d.cards.map(function (c) { return '<section class="card" style="cursor:pointer" data-c="' + c.classId + '"><b>' + esc(c.name) + '</b><div class="muted small">' + c.students + ' students</div><div style="margin-top:8px">' + E.pill(c.status === 'todo' ? 'To do' : c.status === 'saved' ? 'Saved — waiting for Principal' : 'Confirmed', c.status === 'confirmed' ? 'g' : c.status === 'saved' ? 'y' : '') + '</div></section>'; }).join('') + '</div>';
       $$('[data-c]', v).forEach(function (x) { x.onclick = function () { S.prClass = x.getAttribute('data-c'); VIEWS.promotion(v); }; });
+      /* Next session open for admissions & advance fees (from about January). */
+      var nx = function () { E.call('session.next', {}).then(function (n) {
+        $('#nxs', v).innerHTML = '<div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b>Session ' + esc(n.next) + '</b> — ' + (n.open ? E.pill('Open for admissions & fees', 'g') : E.pill('Not open yet', '')) +
+          '<div class="muted small" style="margin-top:4px">When open, new children are admitted into ' + esc(n.next) + ' (kept out of ' + esc(n.current) + ' lists), and fees for ' + esc(n.next) + ' can be taken — those receipts go to the ' + esc(n.next) + ' books. ' + (n.upcoming ? '<b>' + n.upcoming + ' admitted for ' + esc(n.next) + '.</b> ' : '') + (n.feeStructureRows ? '' : '<b style="color:var(--red)">Set the ' + esc(n.next) + ' fee structure first (Fees ▸ Fee structure).</b>') + '</div></div>' +
+          (S.user.superAdmin ? '<button class="btn ' + (n.open ? '' : 'primary') + '" id="nxt">' + (n.open ? 'Close ' : 'Open ') + esc(n.next) + '</button>' : '') + '</div>';
+        if ($('#nxt', v)) $('#nxt', v).onclick = function () { E.call('session.next', { open: !n.open }, this, n.open ? 'Closed' : 'Opened').then(function () { S.boot.settings.nextSessionOpen = n.open ? 'false' : 'true'; nx(); }); };
+      }).catch(function () { $('#nxs', v).remove(); }); };
+      nx();
       if ($('#go', v)) $('#go', v).onclick = function () { E.ask('Start the new session', '<p style="grid-column:1/-1">Promoted students move up, unpaid fees become “Previous dues”, Class XII leavers go to Alumni and roll numbers are renumbered. Type <b>' + esc(d.next) + '</b> to confirm.</p>' + E.fld('Type the new session', E.inp('typed'), true), 'Start').then(function (f) { if (f) E.call('promo.start', f).then(function (r) { E.infoBox('Session ' + r.session + ' started', '<p>' + r.promoted + ' promoted · ' + r.stayed + ' stay · ' + r.left + ' left · ' + r.passedOut + ' passed out · ' + E.rs(r.dues) + ' carried as previous dues.</p>'); E.refreshBoot().then(function () { VIEWS.promotion(v); }); }); }); };
     }).catch(function (r) { E.fail(v, r); });
   };
@@ -259,4 +268,25 @@
       if ($('#cf', v)) $('#cf', v).onclick = function () { E.call('promo.save', { classId: classId, rows: rows(), confirm: true }, this, 'Confirmed').then(function () { S.prClass = null; VIEWS.promotion(v); }); };
     }).catch(function (r) { E.fail(v, r); });
   }
+
+  /* Sessions master: every session, its state, and the two actions — open the next one, start it after results. */
+  VIEWS.sessions = function (v) {
+    E.call('session.master', {}).then(function (rows) {
+      var ST = { running: ['Running now', 'g'], open: ['Open — admissions & advance fees', 'b'], not_open: ['Not opened yet', ''], past: ['Earlier — read only', 'y'] };
+      var nx = rows.filter(function (r) { return r.state === 'open' || r.state === 'not_open'; })[0], cur = rows.filter(function (r) { return r.state === 'running'; })[0];
+      v.innerHTML = E.page('Setup', 'Sessions', '', 'One session runs at a time (1 April – 31 March). From about January the next session is opened, so new admissions and next-year fees go straight into its books. After the final results, the Principal / VP start it from Promotion & new session — students move up and the old session becomes read only.') +
+        '<section class="card tablebox">' + E.table(['Session', 'Dates', 'State', 'Students', 'Receipts', 'Fee structure', ''], rows.map(function (r) {
+          var act = '<button class="btn small" data-view="' + esc(r.session) + '">View</button>';
+          if (r.state === 'not_open') act = S.user.superAdmin ? '<button class="btn small primary" data-open="1">Create & open ' + esc(r.session) + '</button>' : '<span class="small muted">Principal / VP opens it</span>';
+          return ['<b>' + esc(r.session) + '</b>', esc(E.d(r.from)) + ' – ' + esc(E.d(r.to)), E.pill(ST[r.state][0], ST[r.state][1]), r.state === 'not_open' ? '—' : r.students + (r.state === 'open' ? ' admitted' : r.state === 'past' ? ' studied' : ' active'), r.receipts ? r.receipts + ' · ' + E.rs(r.collected) : '—', r.feeRows ? r.feeRows + ' rows' : (r.state === 'past' ? '—' : '<span style="color:var(--red-d)">Not set</span>'), act];
+        })) + '</section>' +
+        '<div class="grid g3" style="gap:12px;margin-top:14px">' +
+        '<section class="card"><b>1 · Create & open ' + esc(nx ? nx.session : '') + '</b><p class="small muted">Around January, when admission forms are sold. Set its fee structure first (Fees ▸ Fee structure, choose ' + esc(nx ? nx.session : '') + '). ' + (S.user.superAdmin && nx && nx.state === 'open' ? '<br><button class="btn small" data-close="1" style="margin-top:8px">Close ' + esc(nx.session) + ' again</button>' : '') + '</p></section>' +
+        '<section class="card"><b>2 · Work in both</b><p class="small muted">Choose the session at the top right. New children are admitted into ' + esc(nx ? nx.session : 'the next session') + '; when a current student pays for next year, the receipt is dated 1 April and goes to that year’s books.</p></section>' +
+        '<section class="card"><b>3 · Start ' + esc(nx ? nx.session : '') + ' after results</b><p class="small muted">Promotion & new session: confirm each class, then start. ' + esc(cur ? cur.session : '') + ' becomes read only.</p><a class="btn small" href="#/promotion" style="margin-top:8px">Promotion & new session</a></section></div>';
+      $$('[data-view]', v).forEach(function (b) { b.onclick = function () { E.setViewSession(b.getAttribute('data-view')); location.hash = '#/students'; }; });
+      var o = $('[data-open]', v); if (o) o.onclick = function () { E.call('session.next', { open: true }, this, 'Opened').then(function () { S.boot.settings.nextSessionOpen = 'true'; VIEWS.sessions(v); }); };
+      var c = $('[data-close]', v); if (c) c.onclick = function () { E.call('session.next', { open: false }, this, 'Closed').then(function () { S.boot.settings.nextSessionOpen = 'false'; S.viewSession = ''; VIEWS.sessions(v); }); };
+    }).catch(function (r) { E.fail(v, r); });
+  };
 })();

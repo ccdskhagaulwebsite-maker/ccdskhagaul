@@ -74,9 +74,19 @@
     function loadSeries() { series = {}; S.boot.series.forEach(function (s) { series[s.id] = s; }); }
     loadSeries();
 
+    /* Two sessions open (from about January): fees for this year or for next year. A child admitted for next year pays
+       only next year's fees. Next-year fees taken before 1 April are dated 1 April, with "paid on" = the real day. */
+    var CUR = st.currentSession || '', NEXT = String(Number(String(CUR).slice(0, 4)) + 1) + '-' + String(Number(String(CUR).slice(0, 4)) + 2).slice(2);
+    var OPEN = String(st.nextSessionOpen) === 'true' ? [CUR, NEXT] : [CUR];
+    function setSession(ses) {
+      C.session = ses; var start = String(ses).slice(0, 4) + '-04-01';
+      if (ses !== CUR && today() < start) { C.date = start; C.paidOn = today(); } else if (ses === CUR) { C.date = today(); C.paidOn = ''; }
+    }
     function loadDues() {
       if (!C.student) { draw(); return; }
-      api('fees.dues', { studentId: C.student.id, asOf: C.paidOn || C.date }).then(function (r) {
+      if (C.student.status === 'upcoming' && C.student.joinSession && C.session !== C.student.joinSession) setSession(C.student.joinSession);
+      if (!C.session) { var vs = E.viewSession(); if (vs !== CUR && OPEN.indexOf(vs) >= 0) setSession(vs); else C.session = CUR; }
+      api('fees.dues', { studentId: C.student.id, session: C.session, asOf: C.paidOn || C.date }).then(function (r) {
         C.dues = r.ok ? r.data : null; C.duesErr = r.ok ? '' : r.error;
         if (C.dues) { var keep = {}; Object.keys(C.pick).forEach(function (k) { if (itemByKey(k)) keep[k] = true; }); C.pick = keep; }
         draw();
@@ -102,7 +112,8 @@
       var conc = d && d.items.some(function (i) { return i.concession > 0; });
       return '<section class="card row" style="justify-content:space-between"><div class="row"><div class="avatar" style="background:var(--ground);color:var(--red);width:56px;height:56px;border-radius:16px">' + esc(E.initials(s.name)) + '</div><div><div style="font-size:19px;font-weight:800">' + esc(s.name) + '</div><div class="muted small">' + esc((s.className || clsName(s.classId)) + (s.section ? '-' + s.section : '')) + ' · Adm. No. ' + esc(s.admissionNo) + ' · ' + esc(s.fatherName || '') + ' · ' + esc(s.mobile || '') + '</div>' +
         (d ? '<div class="row small" style="gap:8px;margin-top:6px"><span class="pill ' + (d.totals.dueNow > 0 ? 'r' : 'g') + '">Due now ' + rs(d.totals.dueNow) + '</span><span class="pill">Session balance ' + rs(d.totals.outstanding) + '</span>' + (d.totals.lateMonths ? '<span class="pill y">' + d.totals.lateMonths + ' month(s) late</span>' : '') + (conc ? '<span class="pill b">Concession on profile</span>' : '') + '</div>' : '') +
-        '</div></div><div class="row"><a class="btn small" href="#/ledger?id=' + encodeURIComponent(s.id) + '">Ledger</a><button class="btn small" id="chg">Change student</button></div></section>';
+        '</div></div><div class="row">' + (s.status === 'upcoming' ? '<span class="pill b">Admitted for ' + esc(s.joinSession) + '</span>' : OPEN.length > 1 ? '<div class="seg" id="sesSeg">' + OPEN.map(function (x) { return '<button data-ses="' + x + '" class="' + (C.session === x ? 'on' : '') + '">' + x + '</button>'; }).join('') + '</div>' : '') + '<a class="btn small" href="#/ledger?id=' + encodeURIComponent(s.id) + '">Ledger</a><button class="btn small" id="chg">Change student</button></div></section>' +
+        (C.session && C.session !== CUR ? '<div class="note small" style="margin-top:-6px">Fees for <b>' + esc(C.session) + '</b>' + (s.status !== 'upcoming' ? ' (for the class after promotion)' : '') + '. Receipt dated ' + esc(C.date) + (C.paidOn ? ', money received ' + esc(C.paidOn) : '') + ' — it goes to the ' + esc(C.session) + ' books.</div>' : '');
     }
     function walkBlock() {
       return '<section class="card grid g2"><label>Buyer name<input id="wn" value="' + esc(C.walk.name) + '" placeholder="Parent buying a prospectus"></label><label>Mobile<input id="wm" value="' + esc(C.walk.mobile) + '" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></label><div class="muted small" style="grid-column:1/-1">Walk-in sales go in the School receipt book.</div></section>';
@@ -230,6 +241,7 @@
       bind('#wn', function (x) { C.walk.name = x; }, true);
       bind('#wm', function (x) { C.walk.mobile = x; }, true);
       var bank = $('#bank', v); if (bank) bank.onchange = function () { C.bank = bank.value; };
+      $$('#sesSeg [data-ses]', v).forEach(function (b) { b.onclick = function () { setSession(b.getAttribute('data-ses')); C.pick = {}; C.amt = {}; C.dues = null; loadDues(); }; });
       var dt = $('#dt', v); if (dt) dt.onchange = function () { C.date = dt.value || today(); if (C.paidOn && C.paidOn > C.date) C.paidOn = ''; loadDues(); };
       var po = $('#po', v); if (po) po.onchange = function () { C.paidOn = po.value && po.value < C.date ? po.value : ''; loadDues(); };
       var ft = $('#finetog', v);
@@ -275,7 +287,7 @@
 
     function payload(o) {
       var isStu = C.tab === 'student';
-      var p = { payMode: C.mode, payRef: C.ref, source: 'counter', date: C.date, confirmGap: !!o.confirmGap };
+      var p = { payMode: C.mode, payRef: C.ref, source: 'counter', date: C.date, confirmGap: !!o.confirmGap, session: C.tab === 'student' ? (C.session || CUR) : (C.walkSession || CUR) };
       if (C.mode !== 'Cash' && C.mode !== 'Salary' && C.bank) p.bankAccountId = C.bank;
       if (isStu) { if (!C.student) throw new Error('Choose the student first.'); p.studentId = C.student.id; if (C.paidOn) p.paidOn = C.paidOn; }
       else { p.payerName = C.walk.name.trim(); p.payerMobile = C.walk.mobile.trim(); }
@@ -415,6 +427,7 @@
       $('#fc', v).onchange = function () { Q.classId = this.value; Q.sectionId = ''; $('#fs', v).innerHTML = sectionOpts(Q.classId, '', 'All'); };
       $('#go', v).onclick = function () { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.transportSlabId = $('#fb', v).value; Q.minMonths = $('#fo', v).value; Q.q = $('#fq', v).value.trim(); Q.byFamily = $('#ff', v).checked; load(); };
       var q = {}; Object.keys(Q).forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
+      if (E.viewState() === 'next') q.session = E.viewSession();
       api('fees.dueList', q).then(function (r) {
         var box = $('#dl', v);
         if (!r.ok) { box.textContent = r.error; return; }
@@ -456,6 +469,7 @@
       $('#go', v).onclick = function () { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.status = $('#fa', v).value; load(); };
       var q = { months: Q.months.slice().sort(function (a, b) { return MONTHS.indexOf(a) - MONTHS.indexOf(b); }) };
       ['classId', 'sectionId', 'feeGroupId', 'status'].forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
+      if (E.viewState() === 'next') q.session = E.viewSession();
       api('fees.demandRegister', q).then(function (r) {
         var box = $('#dr', v);
         if (!r.ok) { box.textContent = r.error; return; }
@@ -512,7 +526,7 @@
   /* =========================================================== Fee structure (one page) */
   VIEWS.feestructure = function (v) {
     var edit = can('fees.structure', 'edit');
-    var F = S.fsQ || { session: sessionNow(), group: (L().feeGroups[0] || {}).id };
+    var F = S.fsQ || { session: E.viewSession(), group: (L().feeGroups[0] || {}).id };
     S.fsQ = F;
     var EXCLUDE = ['Late fine', 'Previous dues', 'Sale item', 'Misc charge', 'TC fee', 'Conduct certificate fee', 'Registration fee', 'Bus / van fee', 'Transport previous dues'];
     var DEFAULT = { 'Tuition fee': ['monthly', false], 'Admission fee': ['once', false], 'Development fee': ['once', false], 'Robotics & AI': ['session', true] };

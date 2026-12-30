@@ -19,25 +19,49 @@
     S.stuQ = Q;
     var edit = can('students', 'edit');
     v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">School</div><h1>Students</h1></div><div class="row"><span class="chip" id="nx">Next admission no. …</span>' + (edit ? '<a class="btn primary" href="#/student-new">+ Add student</a>' : '') + '</div></section>' +
-      '<section class="card grid g4" style="gap:10px"><label>Class<select id="fc">' + opt(lk('classes'), Q.classId, 'Choose a class') + '</select></label><label>Section<select id="fs">' + opt(sections(Q.classId), Q.sectionId, 'All sections') + '</select></label>' +
-      '<label class="row" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="fi" style="width:auto"' + (Q.incompleteOnly ? ' checked' : '') + '> Only incomplete profiles</label><label class="row" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="fl" style="width:auto"' + (Q.includeLeft ? ' checked' : '') + '> Include students who left</label></section>' +
+      '<section class="card grid g4" style="gap:10px"><label>Show<select id="fst"><option value="active">Active students</option><option value="left">Inactive — left / TC</option></select></label><label>Class<select id="fc">' + opt(lk('classes'), Q.classId, 'Choose a class') + '</select></label><label>Section<select id="fs">' + opt(sections(Q.classId), Q.sectionId, 'All sections') + '</select></label>' +
+      '<div id="lfx" class="grid g4" style="grid-column:1/-1;gap:10px;display:none"><label>Left from<input type="date" id="lf1"></label><label>Left up to<input type="date" id="lf2"></label><label>How they left<select id="lft"><option value="">All</option><option value="tc">TC issued</option><option value="tc_outside">TC given earlier / outside</option><option value="no_tc">Left without TC</option><option value="struck_off">Name struck off</option><option value="passed_out">Passed out</option><option value="cancelled">Admission cancelled</option><option value="other">Other</option></select></label><label>Name / adm. no. / mobile<input id="lfq"></label></div>' +
+      '<label class="row" id="fiw" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="fi" style="width:auto"' + (Q.incompleteOnly ? ' checked' : '') + '> Only incomplete profiles</label></section>' +
       (edit ? '<div class="row" id="tools" style="display:none"><button class="btn" id="auto">Auto-assign sections…</button><button class="btn" id="rolls">Renumber roll numbers</button></div>' : '') +
       '<div id="sl" class="muted">Choose a class to see its students, or search above (Ctrl K).</div>';
     api('students.nextAdmissionNo', {}).then(function (r) { if (r.ok) $('#nx', v).textContent = 'Next admission no. ' + r.data.next; });
-    function read() { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.incompleteOnly = $('#fi', v).checked; Q.includeLeft = $('#fl', v).checked; }
+    Q.session = E.viewState() === 'running' ? '' : E.viewSession();
+    function read() { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.incompleteOnly = $('#fi', v).checked; Q.lf1 = $('#lf1', v).value; Q.lf2 = $('#lf2', v).value; Q.lft = $('#lft', v).value; Q.lfq = $('#lfq', v).value.trim(); }
+    $('#fst', v).value = Q.show || 'active';
+    ['lf1', 'lf2', 'lft', 'lfq'].forEach(function (k) { if (Q[k]) $('#' + k, v).value = Q[k]; });
+    function showMode() { var left = Q.show === 'left'; $('#lfx', v).style.display = left ? 'grid' : 'none'; $('#fiw', v).style.display = left ? 'none' : 'flex'; }
+    showMode();
+    $('#fst', v).onchange = function () { Q.show = this.value; showMode(); load(); };
+    ['#lf1', '#lf2', '#lft'].forEach(function (k) { $(k, v).onchange = function () { read(); load(); }; });
+    var lqT; $('#lfq', v).oninput = function () { clearTimeout(lqT); lqT = setTimeout(function () { read(); load(); }, 350); };
     $('#fc', v).onchange = function () { Q.classId = this.value; Q.sectionId = ''; $('#fs', v).innerHTML = opt(sections(Q.classId), '', 'All sections'); load(); };
-    ['#fs', '#fi', '#fl'].forEach(function (s) { $(s, v).onchange = function () { read(); load(); }; });
+    ['#fs', '#fi'].forEach(function (s) { $(s, v).onchange = function () { read(); load(); }; });
     function load() {
       var box = $('#sl', v), tools = $('#tools', v);
       if (tools) tools.style.display = Q.classId ? 'flex' : 'none';
-      if (!Q.classId && !Q.incompleteOnly) { box.className = 'muted'; box.textContent = 'Choose a class to see its students, or search above (Ctrl K).'; return; }
-      var q = {}; ['classId', 'sectionId', 'incompleteOnly', 'includeLeft'].forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
+      if (Q.show === 'left') { if (tools) tools.style.display = 'none'; return leftList(box); }
+      if (!Q.classId && !Q.incompleteOnly && !Q.session) { box.className = 'muted'; box.textContent = 'Choose a class to see its students, or search above (Ctrl K).'; return; }
+      var q = {}; ['classId', 'sectionId', 'incompleteOnly', 'session'].forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
       api('students.list', q).then(function (r) {
         if (!r.ok) { box.textContent = r.error; return; }
         var rows = r.data.slice().sort(function (a, b) { return String(a.section).localeCompare(String(b.section)) || (Number(a.rollNo) || 999) - (Number(b.rollNo) || 999) || String(a.name).localeCompare(String(b.name)); });
         box.className = 'card tablebox';
         box.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:8px"><b>' + rows.length + ' students</b><span class="small muted">Boys ' + rows.filter(function (x) { return x.gender === 'Male'; }).length + ' · Girls ' + rows.filter(function (x) { return x.gender === 'Female'; }).length + '</span></div><table><thead><tr><th>Roll</th><th>Adm.</th><th>Name</th><th>Class</th><th>Father</th><th>Mobile</th><th>Profile</th></tr></thead><tbody>' +
           rows.map(function (s) { return '<tr><td>' + esc(s.rollNo || '') + '</td><td>' + esc(s.admissionNo) + '</td><td><a href="#/student?id=' + encodeURIComponent(s.id) + '"><b>' + esc(s.name) + '</b></a>' + (s.status && s.status !== 'active' ? ' <span class="pill">Left</span>' : '') + '</td><td>' + esc(s.className + (s.section ? '-' + s.section : '')) + '</td><td>' + esc(s.fatherName || '') + '</td><td>' + esc(s.mobile || '') + '</td><td>' + (s.missing ? '<span class="pill y" title="' + esc((s.missingList || []).join(', ')) + '">' + s.missing + ' missing</span>' : '<span class="pill g">Complete</span>') + '</td></tr>'; }).join('') + '</tbody></table>';
+      });
+    }
+    function leftList(box) {
+      box.className = 'muted'; box.textContent = 'Loading…';
+      api('students.left', { classId: Q.classId || undefined, from: Q.lf1 || undefined, to: Q.lf2 || undefined, exitType: Q.lft || undefined, q: Q.lfq || undefined }).then(function (r) {
+        if (!r.ok) { box.textContent = r.error; return; }
+        var rows = r.data, k = {}; rows.forEach(function (x) { k[x.exitType || ''] = (k[x.exitType || ''] || 0) + 1; });
+        box.className = 'card tablebox';
+        box.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px"><b>' + rows.length + (rows.length === 1 ? ' student' : ' students') + ' left</b><span class="small muted">With TC ' + ((k.tc || 0) + (k.tc_outside || 0)) + ' · Without TC ' + (k.no_tc || 0) + ' · Struck off ' + (k.struck_off || 0) + ' · Passed out ' + (k.passed_out || 0) + '</span>' + (rows.length ? '<button class="btn" id="lxl">Excel</button>' : '') + '</div>' +
+          E.table(['Left on', 'Adm. no.', 'Student', 'Last class', 'How they left', 'TC no.', 'Reason', 'Going to', 'Dues when left'], rows.map(function (s) {
+            return [esc(E.d(s.leftOn)), esc(s.admissionNo), '<a href="#/student?id=' + encodeURIComponent(s.id) + '"><b>' + esc(s.name) + '</b></a><div class="small muted">' + esc(s.fatherName || '') + (s.mobile ? ' · ' + esc(s.mobile) : '') + '</div>', esc(s.className + (s.section ? '-' + s.section : '')),
+              E.pill(s.exitLabel.replace(/^Left — /, ''), s.exitType === 'tc' || s.exitType === 'tc_outside' ? 'g' : s.exitType === 'no_tc' || s.exitType === 'struck_off' ? 'r' : s.exitType ? 'b' : 'y'), esc(s.tcNo), esc(s.reason), esc(s.goingTo), s.duesAtExit && Number(s.duesAtExit) > 0 ? '<b style="color:var(--red-d)">₹' + esc(s.duesAtExit) + '</b>' : (s.duesAtExit !== '' && s.duesAtExit != null ? 'Nil' : '')];
+          }), { empty: 'No student left in this period.' });
+        if ($('#lxl', box)) $('#lxl', box).onclick = function () { E.xlsx('Students who left', 'Left', ['Left on', 'Adm. no.', 'Student', 'Father', 'Mobile', 'Last class', 'How they left', 'TC no.', 'TC date', 'Reason', 'Going to', 'Told by', 'Dues when left', 'Note', 'Recorded by'], rows.map(function (s) { return [s.leftOn, s.admissionNo, s.name, s.fatherName, s.mobile, s.className + (s.section ? '-' + s.section : ''), s.exitLabel, s.tcNo, s.tcDate, s.reason, s.goingTo, s.informedBy, s.duesAtExit, s.note, s.by]; })); };
       });
     }
     var auto = $('#auto', v);
@@ -112,9 +136,10 @@
       var s = P.student, f = P.family;
       var tabs = [['details', 'Student'], ['family', 'Parents & address'], ['siblings', 'Brothers & sisters' + (P.siblings.length ? ' (' + P.siblings.length + ')' : '')]];
       if (seeFees) tabs.splice(2, 0, ['fees', 'Fees']);
+      tabs.push(['history', 'Year by year' + (s.history && s.history.length ? ' (' + s.history.length + ')' : '')]);
       v.innerHTML = '<section class="card row" style="justify-content:space-between;align-items:center"><div class="row" style="gap:16px"><div id="ph" style="width:88px;height:104px;border-radius:16px;background:var(--ground);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:12px">' + (s.photoId ? 'Loading…' : 'No photo') + '</div>' +
-        '<div><div class="muted small">Adm. No. ' + esc(s.admissionNo) + (s.rollNo ? ' · Roll ' + esc(s.rollNo) : '') + (s.status !== 'active' ? ' · <b style="color:var(--red-d)">LEFT ' + esc(d10(s.leftOn)) + '</b>' : '') + '</div><h1 style="font-size:26px">' + esc(s.name) + '</h1><div class="row small" style="gap:6px;margin-top:4px"><span class="pill">' + esc(s.className + (s.stream ? ' ' + s.stream : '') + (s.sectionName ? '-' + s.sectionName : '')) + '</span>' + (s.houseId ? '<span class="pill y">' + esc((L().houses.filter(function (h) { return h.id === s.houseId; })[0] || {}).name || '') + ' house</span>' : '') + '<span class="pill">' + esc((L().feeGroups.filter(function (g) { return g.id === s.feeGroupId; })[0] || {}).name || 'No fee group') + '</span>' + (s.missing.length ? '<span class="pill r" title="' + esc(s.missing.join(', ')) + '">' + s.missing.length + ' details missing</span>' : '<span class="pill g">Profile complete</span>') + '</div></div></div>' +
-        '<div class="row">' + ((S.user.superAdmin || ['sa', 'pr', 'ad', 'of'].indexOf(S.user.kind) >= 0) ? '<a class="btn small" id="docs" href="#/docs">Documents</a>' : '') + (edit ? '<label class="btn small" style="cursor:pointer">Upload photo<input type="file" id="pf" accept="image/jpeg,image/png" style="display:none"></label>' : '') + (seeFees ? '<a class="btn small" href="#/ledger?id=' + encodeURIComponent(id) + '">Ledger</a>' : '') + (can('fees.collect', 'edit') ? '<button class="btn small primary" id="col">Collect fee</button>' : '') + (edit ? '<button class="btn small" id="left">' + (s.status === 'active' ? 'Mark as left (TC)' : 'Bring back') + '</button>' : '') + '</div></section>' +
+        '<div><div class="muted small">Adm. No. ' + esc(s.admissionNo) + (s.rollNo ? ' · Roll ' + esc(s.rollNo) : '') + (s.status === 'upcoming' ? ' · <b style="color:var(--indigo)">ADMITTED FOR ' + esc(s.joinSession) + '</b>' : s.status !== 'active' ? ' · <b style="color:var(--red-d)">LEFT ' + esc(d10(s.leftOn)) + (s.tcRef ? ' · ' + esc(s.tcRef) : '') + '</b>' : '') + '</div><h1 style="font-size:26px">' + esc(s.name) + '</h1><div class="row small" style="gap:6px;margin-top:4px"><span class="pill">' + esc(s.className + (s.stream ? ' ' + s.stream : '') + (s.sectionName ? '-' + s.sectionName : '')) + '</span>' + (s.houseId ? '<span class="pill y">' + esc((L().houses.filter(function (h) { return h.id === s.houseId; })[0] || {}).name || '') + ' house</span>' : '') + '<span class="pill">' + esc((L().feeGroups.filter(function (g) { return g.id === s.feeGroupId; })[0] || {}).name || 'No fee group') + '</span>' + (s.missing.length ? '<span class="pill r" title="' + esc(s.missing.join(', ')) + '">' + s.missing.length + ' details missing</span>' : '<span class="pill g">Profile complete</span>') + '</div></div></div>' +
+        '<div class="row">' + ((S.user.superAdmin || ['sa', 'pr', 'ad', 'of'].indexOf(S.user.kind) >= 0) ? '<a class="btn small" id="docs" href="#/docs">Documents</a>' : '') + (edit ? '<label class="btn small" style="cursor:pointer">Upload photo<input type="file" id="pf" accept="image/jpeg,image/png" style="display:none"></label>' : '') + (seeFees ? '<a class="btn small" href="#/ledger?id=' + encodeURIComponent(id) + '">Ledger</a>' : '') + (can('fees.collect', 'edit') ? '<button class="btn small primary" id="col">Collect fee</button>' : '') + (edit ? '<button class="btn small" id="left">' + (s.status === 'left' ? 'Make active again' : s.status === 'upcoming' ? 'Cancel admission / left' : 'Student leaving…') + '</button>' : '') + '</div></section>' +
         (s.missing.length ? '<div class="note small">Still to fill: ' + esc(s.missing.join(', ')) + '</div>' : '') +
         '<div class="seg" role="tablist">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + esc(t[1]) + '</button>'; }).join('') + '</div><div id="tb"></div>';
       $$('[data-t]', v).forEach(function (b) { b.onclick = function () { tab = S.stuTab = b.getAttribute('data-t'); draw(); }; });
@@ -123,15 +148,61 @@
       var pf = $('#pf', v); if (pf) pf.onchange = function () { if (pf.files[0]) photo(pf.files[0]); };
       var col = $('#col', v); if (col) col.onclick = function () { S.pickStudent = { id: s.id, name: s.name, admissionNo: s.admissionNo, className: s.className, section: s.sectionName, classId: s.classId, transportSlabId: s.transportSlabId, fatherName: f.fatherName, mobile: f.fatherMobile || f.motherMobile }; location.hash = '#/collect'; };
       var lf = $('#left', v); if (lf) lf.onclick = function () {
-        if (s.status === 'active') E.askBox('Mark ' + s.name + ' as left', 'The section’s roll numbers are renumbered A–Z after this.', [['r', 'Reason (e.g. TC issued, transfer of parents)', 'text', ''], ['d', 'Date left', 'date', E.today()]], 'Mark as left').then(function (x) { if (x) api('students.setStatus', { id: id, status: 'left', reason: x.r, leftOn: x.d }).then(function (r) { toast(r.ok ? 'Marked as left' : r.error); load(); }); });
-        else api('students.setStatus', { id: id, status: 'active' }).then(function (r) { toast(r.ok ? 'Student is active again' : r.error); load(); });
+        if (s.status === 'active' || s.status === 'upcoming') exitBox(s);
+        else if (s.status === 'left') E.confirmBox('Bring ' + s.name + ' back as an active student? The exit record will be cleared.', 'Make active').then(function (y) { if (y) api('students.setStatus', { id: id, status: 'active' }).then(function (r) { toast(r.ok ? 'Student is active again' : r.error); load(); }); });
       };
       var tb = $('#tb', v);
-      if (tab === 'details') details(tb); else if (tab === 'family') family(tb); else if (tab === 'fees') fees(tb); else siblings(tb);
+      if (tab === 'details') details(tb); else if (tab === 'family') family(tb); else if (tab === 'fees') fees(tb); else if (tab === 'history') history(tb); else siblings(tb);
+    }
+    /* Student leaving: how, when, why, where to, TC — a clear exit record. */
+    function exitBox(s) {
+      api('students.exitInfo', { id: s.id }).then(function (r) {
+        if (!r.ok) { toast(r.error); return; }
+        var x = r.data, m = document.createElement('div'); m.className = 'modal';
+        var types = [['tc', 'With TC — issue the TC now', 'Opens Certificates ▸ TC. The student is marked left when the TC is issued.'], ['tc_outside', 'With TC — already given (handwritten / old book)', 'Write the TC number and date.'], ['no_tc', 'Left without TC', 'Parents did not take a TC. A TC can still be issued later.'], ['struck_off', 'Name struck off', 'Long absence or fees unpaid — the school removed the name.'], ['passed_out', 'Passed out', 'Finished Class X / XII and is not continuing.'], ['cancelled', 'Admission cancelled', 'Admitted, but parents withdrew before or soon after joining.'], ['other', 'Other', '']];
+        if (x.upcoming) types = types.filter(function (t) { return t[0] === 'cancelled' || t[0] === 'other'; });
+        m.innerHTML = '<form class="card grid" role="dialog" aria-modal="true" style="gap:12px;max-width:640px;width:100%"><h2 style="margin:0">' + esc(s.name) + ' is leaving</h2><div class="small muted">Adm. ' + esc(s.admissionNo) + ' · ' + esc(s.className + (s.sectionName ? '-' + s.sectionName : '')) + '</div>' +
+          (x.tc ? '<div class="note ok small">TC <b>' + esc(x.tc) + '</b> is already issued.</div>' : '') +
+          (Number(x.dues) > 0 ? '<div class="note bad small">Fees due today: <b>₹' + esc(x.dues) + '</b>. This is saved with the exit record.</div>' : '<div class="note ok small">No fees due.</div>') +
+          '<div><div class="small" style="margin-bottom:6px"><b>How is the student leaving?</b></div><div class="grid" style="gap:6px">' + types.map(function (t, n) { return '<label class="tickrow" style="align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;cursor:pointer"><input type="radio" name="et" value="' + t[0] + '" style="width:auto;margin-top:3px"' + (n === 0 && !x.upcoming ? '' : '') + '><span><b>' + esc(t[1]) + '</b>' + (t[2] ? '<br><span class="small muted">' + esc(t[2]) + '</span>' : '') + '</span></label>'; }).join('') + '</div></div>' +
+          '<div id="exf" class="grid g2" style="gap:10px;display:none">' +
+          '<label>Date of leaving<input type="date" name="d" value="' + E.today() + '"></label>' +
+          '<label>Reason<select name="r"><option value="">Choose…</option>' + x.reasons.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
+          '<label data-tc>TC number<input name="tn" placeholder="e.g. TC 12/345"></label><label data-tc>TC date<input type="date" name="td"></label>' +
+          '<label>Going to (new school / city)<input name="g" placeholder="Optional"></label>' +
+          '<label>Told by<select name="ib"><option value="">—</option><option>Father</option><option>Mother</option><option>Guardian</option><option>Written application</option><option>Phone call</option><option>School decision</option></select></label>' +
+          '<label style="grid-column:1/-1">Note<textarea name="n" rows="2" placeholder="Anything else to remember — books / ID card returned, fees settled, etc."></textarea></label></div>' +
+          '<div class="err" data-e></div><div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-a="no">Go back</button><button class="btn primary" id="exgo" disabled>Save exit</button></div></form>';
+        document.body.appendChild(m);
+        var f = $('form', m);
+        $('[data-a=no]', m).onclick = function () { m.remove(); };
+        $$('[name=et]', m).forEach(function (rb) { rb.onchange = function () {
+          var t = rb.value; $('#exgo', m).disabled = false;
+          if (t === 'tc') { $('#exf', m).style.display = 'none'; $('#exgo', m).textContent = 'Go to TC'; return; }
+          $('#exf', m).style.display = 'grid'; $('#exgo', m).textContent = 'Save exit';
+          $$('[data-tc]', m).forEach(function (l) { l.style.display = t === 'tc_outside' ? '' : 'none'; });
+          if (t === 'passed_out') f.r.value = 'Completed school';
+        }; });
+        f.onsubmit = function (e) {
+          e.preventDefault();
+          var t = (f.querySelector('[name=et]:checked') || {}).value;
+          if (t === 'tc') { m.remove(); S.ceTab = 'make'; S.ceKind = 'tc'; S.ceStudent = { id: s.id, name: s.name, admissionNo: s.admissionNo, className: s.className }; location.hash = '#/certificates'; return; }
+          api('students.setStatus', { id: s.id, status: 'left', exitType: t, leftOn: f.d.value, reason: f.r.value, tcNo: f.tn.value.trim(), tcDate: f.td.value, goingTo: f.g.value.trim(), informedBy: f.ib.value, note: f.n.value.trim() }).then(function (r2) {
+            if (!r2.ok) { $('[data-e]', m).textContent = r2.error; return; }
+            m.remove(); toast('Marked as left — kept in Inactive students'); load();
+          });
+        };
+      });
     }
     function field(name, label, val, type, extra) { return '<label>' + esc(label) + '<input name="' + name + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '"' + (edit ? '' : ' disabled') + (extra || '') + '></label>'; }
     function sel(name, label, options, val, blank) { return '<label>' + esc(label) + '<select name="' + name + '"' + (edit ? '' : ' disabled') + '>' + opt(options, val, blank == null ? '—' : blank) + '</select></label>'; }
-    function details(tb) {
+    function history(b) {
+        var s = P.student, h = s.history || [], RES = { promoted: 'Promoted', not_promoted: 'Not promoted', withheld: 'Promotion withheld', conditional: 'Conditional promotion', left: 'Left / TC', passed_out: 'Passed out' };
+        b.innerHTML = '<section class="card"><h2>Year by year</h2><p class="muted small">Class, section and roll number of every session in this school — kept even after the child leaves. Report cards, receipts and attendance of each year stay with that year.</p>' +
+          E.table(['Session', 'Class', 'Roll', 'Result'], h.map(function (x) { return [esc(x.session), esc(x.className + (x.section ? '-' + x.section : '')), esc(x.rollNo), esc(RES[x.result] || x.result || '')]; }).concat(s.status === 'active' ? [['<b>' + esc(S.boot.settings.currentSession) + '</b>', '<b>' + esc(s.className + (s.sectionName ? '-' + s.sectionName : '')) + '</b>', esc(s.rollNo || ''), 'Now studying']] : s.status === 'upcoming' ? [['<b>' + esc(s.joinSession) + '</b>', '<b>' + esc(s.className) + '</b>', '', 'Admitted — joins on 1 April']] : []), { empty: 'First year in school.' }) +
+          (s.status !== 'active' && s.status !== 'upcoming' ? '<div class="note small" style="margin-top:10px;line-height:1.7"><b>Exit record</b><br>Left on <b>' + esc(d10(s.leftOn)) + '</b> · ' + esc(({ tc: 'TC issued', tc_outside: 'TC given (outside the ERP)', no_tc: 'Left without TC', struck_off: 'Name struck off', passed_out: 'Passed out', cancelled: 'Admission cancelled', other: 'Other' })[s.exitType] || (s.tcRef ? 'TC issued' : 'No details recorded')) + ((s.tcRef || s.exitTcNo) ? ' · TC <b>' + esc(s.tcRef || s.exitTcNo) + '</b>' : '') + (s.exitReason ? '<br>Reason: ' + esc(s.exitReason) : '') + (s.exitTo ? '<br>Going to: ' + esc(s.exitTo) : '') + (s.exitInformedBy ? '<br>Told by: ' + esc(s.exitInformedBy) : '') + (s.exitDues !== undefined && s.exitDues !== '' ? '<br>Fees due when left: ' + (Number(s.exitDues) > 0 ? '<b style="color:var(--red-d)">₹' + esc(s.exitDues) + '</b>' : 'Nil') : '') + (s.exitNote ? '<br>Note: ' + esc(s.exitNote) : '') + (s.exitBy ? '<br><span class="muted">Recorded by ' + esc(s.exitBy) + '</span>' : '') + '</div>' : '') + '</section>';
+      }
+      function details(tb) {
       var s = P.student;
       var dobLocked = s.dobLocked && !S.user.superAdmin;
       tb.innerHTML = '<form class="card grid" id="df" style="gap:16px">' +
