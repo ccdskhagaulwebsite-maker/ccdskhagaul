@@ -128,7 +128,8 @@
       var monthly = {}, single = [];
       items.forEach(function (i) { if (i.single || i.extraId) single.push(i); else (monthly[i.headName] = monthly[i.headName] || []).push(i); });
       var canPart = can('fees.partial', 'edit');
-      var html = '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">School fees due</h2><div class="row small"><button class="btn small" id="selnow">Select all due now</button><button class="btn small" id="selnone">Clear</button></div></div>';
+      var ruleNote = orderRule() ? '<div class="muted small" style="margin-top:6px">Oldest month first — ticking a month ticks the older ones too.</div>' : '';
+      var html = '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">School fees due</h2><div class="row small"><button class="btn small" id="selnow">Select all due now</button><button class="btn small" id="selnone">Clear</button></div></div>' + ruleNote;
       Object.keys(monthly).forEach(function (h) {
         html += '<div style="margin-top:14px"><div class="small" style="font-weight:700;margin-bottom:6px">' + esc(h) + '</div><div class="months">' + monthly[h].map(function (i) {
           var k = key(i), on = !!C.pick[k];
@@ -190,6 +191,7 @@
       if (C.bus) t.bus = (Number(C.busFee) || 0) * C.busMonths.length;
       return t;
     }
+    function orderRule() { return String(S.boot.settings.feeOrderRule) !== 'false' && !S.user.superAdmin && !can('fees.anyOrder', 'edit'); }
     function received() { if (C.split) return C.pays.reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0); return C.recv !== '' && C.recv != null ? Number(C.recv) : null; }
     /** Shows where extra money goes (next months, oldest first) — the server does the same. */
     function extraNote(t) {
@@ -249,7 +251,21 @@
       }
       var chg = $('#chg', v); if (chg) chg.onclick = function () { C = fresh(null); draw(); };
       $$('[data-k]', v).forEach(function (el) {
-        var fn = function () { var k = el.getAttribute('data-k'); if (C.pick[k]) delete C.pick[k]; else C.pick[k] = true; draw(); };
+        var fn = function () {
+          var k = el.getAttribute('data-k'), it = itemByKey(k), on = !C.pick[k];
+          if (on) C.pick[k] = true; else delete C.pick[k];
+          // oldest-first (Users & Access): ticking a month ticks the older ones; unticking unticks the later ones
+          if (orderRule() && it && !it.extraId) {
+            var mi = MONTHS.indexOf(it.month), rank = function (i) { return i.single ? 0 : 1; };
+            openItems().forEach(function (i) {
+              if (i.extraId) return; var j = MONTHS.indexOf(i.month), kk = key(i);
+              var older = j < mi || (j === mi && rank(i) < rank(it)), newer = j > mi || (j === mi && rank(i) > rank(it));
+              if (on && older) C.pick[kk] = true;
+              if (!on && newer) delete C.pick[kk];
+            });
+          }
+          draw();
+        };
         if (el.tagName === 'INPUT') el.onchange = fn; else el.onclick = fn;
       });
       var sn = $('#selnow', v); if (sn) sn.onclick = function () { var now = new Date(C.paidOn || C.date); openItems().forEach(function (i) { if (new Date(i.dueDate) <= new Date(now.getFullYear(), now.getMonth() + 1, 0) || i.overdue) C.pick[key(i)] = true; }); draw(); };
