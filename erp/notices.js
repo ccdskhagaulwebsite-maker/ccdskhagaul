@@ -119,6 +119,15 @@
         '<section class="card"><div class="tablebox"><table class="sheet alr"><thead><tr><th>When</th><th>Message (words in { } are filled in)</th><th>App</th><th>WhatsApp</th><th>SMS</th><th>This month</th><th></th></tr></thead><tbody>' + body + '</tbody></table></div></section>';
       $$('[data-c]', v).forEach(function (i) { i.onchange = function () { var o = { key: i.getAttribute('data-k') }; o[i.getAttribute('data-c')] = i.checked; E.call('alerts.save', o, null, 'Saved'); }; });
       $('#mlg', v).onclick = function () { S.ntTab = 'log'; location.hash = '#/notices'; };
+      /* Monthly limit for paid messages: beyond it, messages are held until released. */
+      var lim = document.createElement('section'); lim.className = 'card'; lim.style.marginTop = '12px'; v.appendChild(lim);
+      var drawLim = function () { E.call('messages.limits', {}).then(function (m) {
+        var one = function (k, name) { var x = m[k]; return '<div><b>' + name + '</b><div class="small muted">' + x.used + (x.cap ? ' of ' + x.cap : '') + ' this month' + (x.held ? ' · <b style="color:var(--red-d)">' + x.held + ' held</b>' : '') + '</div>' + (S.user.superAdmin ? '<div class="row" style="gap:6px;margin-top:6px"><input data-cap="' + k + '" value="' + (x.cap || '') + '" placeholder="No limit" inputmode="numeric" style="max-width:110px"><button class="btn small" data-cs="' + k + '">Save limit</button>' + (x.held ? '<button class="btn small primary" data-rl="' + k + '">Send the held ones</button>' : '') + '</div>' : '') + '</div>'; };
+        lim.innerHTML = '<h2>Monthly limit (SMS and WhatsApp cost money per message)</h2><p class="small muted">When the limit is reached, further messages wait as "held" and the Principal / VP get a note in the app. App messages are free and never limited.</p><div class="grid g2" style="gap:12px">' + one('sms', 'SMS') + one('whatsapp', 'WhatsApp') + '</div>';
+        $$('[data-cs]', lim).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-cs'), o = {}; o[k] = $('[data-cap="' + k + '"]', lim).value || 0; E.call('messages.saveLimits', o, b, 'Limit saved').then(drawLim); }; });
+        $$('[data-rl]', lim).forEach(function (b) { b.onclick = function () { E.call('messages.saveLimits', { release: b.getAttribute('data-rl') }, b, 'Released').then(drawLim); }; });
+      }).catch(function () { lim.remove(); }); };
+      drawLim();
       $$('[data-ed]', v).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); var k = x.getAttribute('data-ed'), ta = $('[data-t="' + k + '"]', v), sp = $('[data-show="' + k + '"]', v); ta.hidden = !ta.hidden; sp.hidden = !ta.hidden; x.textContent = ta.hidden ? 'Edit' : 'Done'; if (!ta.hidden) ta.focus(); }; });
       $$('[data-t]', v).forEach(function (t) { t.onchange = function () { $('[data-show="' + t.getAttribute('data-t') + '"]', v).textContent = t.value; E.call('alerts.save', { key: t.getAttribute('data-t'), text: t.value }, null, 'Text saved'); }; });
     }).catch(function (r) { E.fail(v, r); });

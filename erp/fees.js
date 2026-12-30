@@ -100,6 +100,7 @@
       var isStu = C.tab === 'student';
       v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Collect &amp; record</h1></div>' +
         '<div class="seg" role="tablist"><button data-tab="student" class="' + (isStu ? 'on' : '') + '">Student fee</button><button data-tab="walk" class="' + (!isStu ? 'on' : '') + '">Walk-in sale</button></div></section>' +
+        (st.receiptBookCheck && st.receiptBookCheck === CUR ? '<div class="note small row" id="rbc" style="justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px"><span><b>New session ' + esc(CUR) + ':</b> if new receipt books started on 1 April, set their first numbers (Receipt registers ▸ numbering) before the first receipt — so the numbers carry on correctly.</span><span class="row" style="gap:6px"><a class="btn small" href="#/registers">Receipt numbering</a><button class="btn small primary" id="rbok">Checked</button></span></div>' : '') +
         '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:3 1 540px;min-width:0" class="grid">' +
         (isStu ? studentBlock() : walkBlock()) + (isStu && C.student ? duesBlock() : '') + otherBlock(isStu) + (isStu && C.student ? busBlock() : '') +
         '</div><aside class="card grid" style="flex:2 1 330px;gap:14px;position:sticky;top:12px">' + payBlock(isStu) + '</aside></div>';
@@ -212,6 +213,7 @@
 
     function wire() {
       $$('[data-tab]', v).forEach(function (b) { b.onclick = function () { C.tab = b.getAttribute('data-tab'); draw(); }; });
+      if ($('#rbok', v)) $('#rbok', v).onclick = function () { E.call('receipts.bookChecked', {}, this, 'Noted').then(function () { st.receiptBookCheck = ''; draw(); }); };
       var sq = $('#sq', v);
       if (sq) {
         sq.focus(); var t;
@@ -610,5 +612,30 @@
       };
     }
     load();
+  };
+
+  /* Refunds: office asks (receipt + amount + reason) → Principal / VP approve → paid in cash or by bank. */
+  VIEWS.refunds = function (v) {
+    var st = S.rfSt || '';
+    E.call('refund.list', { status: st }).then(function (l) {
+      var pr = S.user.superAdmin, ed = can('fees.collect', 'edit');
+      v.innerHTML = E.page('Fees', 'Refunds', ed ? '<button class="btn primary" id="rfn">+ Refund</button>' : '', 'For an admission cancelled after paying, or money taken by mistake. The receipt stays as it is; the refund is shown against it and taken off fee income in the accounts.') +
+        '<section class="card tablebox"><select id="rfs" style="max-width:220px;margin-bottom:10px">' + E.opt([['', 'All'], ['pending', 'Waiting for approval'], ['approved', 'Approved — to pay'], ['paid', 'Paid'], ['rejected', 'Rejected']], st) + '</select>' +
+        E.table(['Refund', 'Receipt', 'Paid by', '₹', 'Reason', 'Status', ''], l.map(function (r) {
+          return ['<b>' + esc(r.no) + '</b><div class="small muted">' + esc(E.d(String(r.at).slice(0, 10))) + '</div>', esc(r.receiptNo) + '<div class="small muted">' + esc(E.d(r.receiptDate)) + '</div>', esc(r.payer), '<b>' + E.rs(r.amount) + '</b>', esc(r.reason) + (r.note ? '<div class="small muted">' + esc(r.note) + '</div>' : ''),
+            E.pill({ pending: 'Waiting for Principal / VP', approved: 'Approved — to pay', paid: 'Paid ' + E.d(r.paidOn) + ' · ' + r.modeName, rejected: 'Rejected' }[r.status], r.status === 'paid' ? 'g' : r.status === 'rejected' ? 'r' : 'y'),
+            (pr && r.status === 'pending' ? '<button class="btn small primary" data-ap="' + r.id + '">Approve</button> <button class="btn small" data-rj="' + r.id + '">Reject</button>' : '') + (ed && r.status === 'approved' ? '<button class="btn small primary" data-pay="' + r.id + '">Pay</button>' : '')];
+        }), { empty: 'No refunds.' }) + '</section>';
+      $('#rfs', v).onchange = function () { S.rfSt = this.value; VIEWS.refunds(v); };
+      if ($('#rfn', v)) $('#rfn', v).onclick = function () {
+        E.ask('Refund', '<div class="grid g2" style="gap:10px">' + E.fld('Receipt book', '<select name="series">' + E.opt([['SCHOOL', 'School'], ['TRANSPORT', 'Bus / van']], 'SCHOOL') + '</select>') + E.fld('Receipt no.', E.inp('no', '', 'inputmode="numeric"')) + E.fld('Amount to refund ₹', E.inp('amount', '', 'inputmode="decimal"')) + E.fld('Reason', E.inp('reason'), true) + '</div><p class="small muted">The Principal / VP approve it before any money is given.</p>', 'Send for approval').then(function (f) {
+          if (!f) return;
+          E.call('receipts.find', { series: f.series, no: f.no }).then(function (r) { return E.call('refund.ask', { receiptId: r.id, amount: f.amount, reason: f.reason }, null, 'Sent for approval'); }).then(function () { VIEWS.refunds(v); });
+        });
+      };
+      $$('[data-ap]', v).forEach(function (x) { x.onclick = function () { E.call('refund.decide', { id: x.getAttribute('data-ap'), decision: 'approve' }, this, 'Approved').then(function () { VIEWS.refunds(v); }); }; });
+      $$('[data-rj]', v).forEach(function (x) { x.onclick = function () { E.ask('Reject refund', E.fld('Why?', E.inp('note'), true), 'Reject').then(function (f) { if (f) E.call('refund.decide', { id: x.getAttribute('data-rj'), decision: 'reject', note: f.note }, null, 'Rejected').then(function () { VIEWS.refunds(v); }); }); }; });
+      $$('[data-pay]', v).forEach(function (x) { x.onclick = function () { E.ask('Pay refund', '<div class="grid g2" style="gap:10px">' + E.fld('Paid by', '<select name="mode">' + E.opt([['Cash', 'Cash'], ['Bank', 'Bank transfer / cheque']], 'Cash') + '</select>') + E.fld('Date', E.inp('date', E.today(), 'type="date"')) + E.fld('Cheque / transfer ref. (bank)', E.inp('ref'), true) + '</div>', 'Mark paid').then(function (f) { if (f) E.call('refund.pay', { id: x.getAttribute('data-pay'), mode: f.mode, date: f.date, ref: f.ref }, null, 'Refund paid').then(function () { VIEWS.refunds(v); }); }); }; });
+    }).catch(function (r) { E.fail(v, r); });
   };
 })();

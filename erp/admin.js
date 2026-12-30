@@ -243,9 +243,18 @@
     E.call('promo.overview', {}).then(function (d) {
       v.innerHTML = E.page('Students', 'Promotion & new session', d.canStart ? '<button class="btn primary" id="go">Start session ' + esc(d.next) + '</button>' : '', 'Everyone is PROMOTED by default — change only the exceptions. Office saves; the Principal / VP confirm each class. When every class is confirmed, the Principal / VP start the new session.') +
         '<section class="card" id="nxs"></section>' +
+        '<div class="grid g3" style="gap:12px">' +
+        '<section class="card"><b>1 · Deadline for promotion lists</b><div class="small muted" style="margin:4px 0 8px">Class teachers are reminded in their app; classes still open show on the home page a week before.</div><div class="row" style="gap:8px;flex-wrap:wrap">' + (S.user.superAdmin ? '<input type="date" id="pdl" value="' + esc(d.deadline || '') + '" style="max-width:170px"><button class="btn small" id="pds">Save</button>' : '<b>' + (d.deadline ? E.d(d.deadline) : 'Not set') + '</b>') + '<button class="btn small" id="prm"' + (d.confirmed === d.total ? ' disabled' : '') + '>Remind class teachers</button></div></section>' +
+        '<section class="card"><b>2 · Concessions for ' + esc(d.next) + '</b><div class="small muted" style="margin:4px 0 8px">Every concession / RTE seat is re-confirmed each year: keep, change or stop. Not decided = kept.</div>' + (d.concessionsPending ? E.pill(d.concessionsPending + ' to decide', 'y') : E.pill('All decided', 'g')) + ' <button class="btn small" id="crv">Open list</button></section>' +
+        '<section class="card"><b>3 · Teachers for ' + esc(d.next) + '</b><div class="small muted" style="margin:4px 0 8px">Class teachers and who teaches what for next year — copied from this year, change only what changes. Takes effect when the new session starts.</div>' + (d.teachersNext.prepared ? E.pill(d.teachersNext.set + ' set' + (d.teachersNext.blank ? ' · ' + d.teachersNext.blank + ' blank' : ''), d.teachersNext.blank ? 'y' : 'g') + ' ' : '') + '<button class="btn small" id="tnx">' + (d.teachersNext.prepared ? 'Open' : 'Prepare from this year') + '</button></section></div>' +
+        (d.feeStructureNext ? '' : '<div class="note bad small" style="margin:10px 0">The ' + esc(d.next) + ' fee structure is not set yet (Fees ▸ Fee structure).</div>') +
         '<section class="card"><div class="row" style="justify-content:space-between"><b>' + d.confirmed + ' of ' + d.total + ' classes confirmed</b><span class="muted small">Session ' + esc(d.session) + ' → ' + esc(d.next) + '</span></div><div class="bar" style="margin-top:8px"><i style="width:' + (d.total ? d.confirmed / d.total * 100 : 0) + '%"></i></div></section>' +
         '<div class="grid g4">' + d.cards.map(function (c) { return '<section class="card" style="cursor:pointer" data-c="' + c.classId + '"><b>' + esc(c.name) + '</b><div class="muted small">' + c.students + ' students</div><div style="margin-top:8px">' + E.pill(c.status === 'todo' ? 'To do' : c.status === 'saved' ? 'Saved — waiting for Principal' : 'Confirmed', c.status === 'confirmed' ? 'g' : c.status === 'saved' ? 'y' : '') + '</div></section>'; }).join('') + '</div>';
       $$('[data-c]', v).forEach(function (x) { x.onclick = function () { S.prClass = x.getAttribute('data-c'); VIEWS.promotion(v); }; });
+      if ($('#pds', v)) $('#pds', v).onclick = function () { E.call('promo.deadline', { date: $('#pdl', v).value }, this, 'Deadline saved'); };
+      $('#prm', v).onclick = function () { E.call('promo.remind', {}, this).then(function (r) { E.toast(r.sent ? 'Reminder sent to ' + r.sent + ' class teacher(s)' : 'No class teacher to remind — set class teachers first'); }); };
+      $('#crv', v).onclick = function () { concReview(v); };
+      $('#tnx', v).onclick = function () { var go = function () { E.setViewSession(d.next); location.hash = '#/teachers'; }; if (d.teachersNext.prepared) go(); else E.call('teachers.prepareNext', {}, this, 'Copied from this year').then(go); };
       /* Next session open for admissions & advance fees (from about January). */
       var nx = function () { E.call('session.next', {}).then(function (n) {
         $('#nxs', v).innerHTML = '<div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b>Session ' + esc(n.next) + '</b> — ' + (n.open ? E.pill('Open for admissions & fees', 'g') : E.pill('Not open yet', '')) +
@@ -269,6 +278,61 @@
     }).catch(function (r) { E.fail(v, r); });
   }
 
+  /* Concessions re-confirmed for next year */
+  function concReview(v) {
+    E.call('conc.review', {}).then(function (d) {
+      var pr = S.user.superAdmin;
+      v.innerHTML = E.page('Students', 'Concessions for ' + d.next, '<button class="btn" id="cbk">Back</button>' + (pr ? '<button class="btn" id="cka">Keep all undecided</button><button class="btn primary" id="csv">Save</button>' : ''), 'Every student who has a concession or RTE seat this year. Decide for next year: keep, change the value, or stop. The change happens on the day the new session starts. Not decided = kept as it is.') +
+        '<section class="card tablebox">' + E.table(['Adm. no.', 'Student', 'Class', 'Concession', 'This year', 'Next year', 'New value', 'Note'], d.rows.map(function (r) {
+          return [esc(r.admissionNo), '<b>' + esc(r.name) + '</b>', esc(r.className), esc(r.type), esc(r.value) + (r.basis === 'percent' ? '%' : ' ₹'),
+            pr ? '<select data-dc="' + esc(r.studentId) + '">' + E.opt([['', '— decide —'], ['keep', 'Keep'], ['change', 'Change'], ['stop', 'Stop']], r.decision) + '</select>' : esc(r.decision || '—'),
+            pr ? '<input data-dv="' + esc(r.studentId) + '" value="' + esc(r.newValue) + '" inputmode="decimal" style="max-width:90px"' + (r.decision === 'change' ? '' : ' disabled') + '>' : esc(r.newValue), pr ? '<input data-dn="' + esc(r.studentId) + '" value="' + esc(r.note) + '">' : esc(r.note)];
+        }), { empty: 'No student has a concession.' }) + '</section>';
+      $('#cbk', v).onclick = function () { VIEWS.promotion(v); };
+      $$('[data-dc]', v).forEach(function (s) { s.onchange = function () { var i = $('[data-dv="' + s.getAttribute('data-dc') + '"]', v); i.disabled = s.value !== 'change'; }; });
+      if ($('#cka', v)) $('#cka', v).onclick = function () { $$('[data-dc]', v).forEach(function (s) { if (!s.value) s.value = 'keep'; }); };
+      if ($('#csv', v)) $('#csv', v).onclick = function () { var rows = $$('[data-dc]', v).filter(function (s) { return s.value; }).map(function (s) { var id = s.getAttribute('data-dc'); return { studentId: id, decision: s.value, value: $('[data-dv="' + id + '"]', v).value, note: $('[data-dn="' + id + '"]', v).value }; }); E.call('conc.saveReview', { rows: rows }, this, 'Saved').then(function () { concReview(v); }); };
+    }).catch(function (r) { E.fail(v, r); });
+  }
+  /* Backup: weekly automatic to the ERP Google account's Drive + "Back up now" + restore */
+  VIEWS.backup = function (v) {
+    if (!S.user.superAdmin) { v.innerHTML = E.page('Setup', 'Backup') + '<p class="muted">Only the Principal or VP.</p>'; return; }
+    E.call('backup.status', {}).then(function (b) {
+      v.innerHTML = E.page('Setup', 'Backup', '', 'A backup is a full copy of the ERP\'s records (students, fees, receipts, marks, staff, accounts …). Keep one on this computer and one in the ERP Google account\'s Drive. Photos and documents are kept in Google Drive separately.') +
+        E.tiles([['Last backup', b.last ? E.d(b.last.slice(0, 10)) : 'Never', b.days === null || b.days >= 8 ? 'r' : 'g'], ['Weekly to Drive', b.keeper ? 'Every ' + b.weekday : 'Not connected', b.keeper ? 'g' : 'y'], ['Last automatic', b.lastAuto ? E.d(b.lastAuto.slice(0, 10)) + ' · ' + b.autoResult : '—', /fail/.test(b.autoResult) ? 'r' : '']]) +
+        '<div class="grid g2" style="gap:12px"><section class="card"><h2>Back up now</h2><p class="small muted">Downloads one file to this computer (a few MB). Keep it in a safe folder or a pen drive.</p><div class="row" style="gap:8px"><button class="btn primary" id="bdl">Download backup</button>' + (b.keeper ? '<button class="btn" id="bdr">Save to Drive now</button>' : '') + '</div></section>' +
+        '<section class="card"><h2>Restore</h2><p class="small muted">Puts the whole ERP back to how it was in a backup file. Everything entered after that backup is lost. Use only if something has gone badly wrong.</p><input type="file" id="brf" accept=".gz,.json"><div class="row" style="gap:8px;margin-top:8px"><input id="brt" placeholder="Type RESTORE" style="max-width:160px"><button class="btn" id="brs">Restore</button></div></section></div>' +
+        '<section class="card" style="margin-top:12px"><h2>Weekly backup to the ERP Google account</h2><p class="small muted">One time: in the ERP email\'s Apps Script, paste the "Drive keeper" code, deploy it as a Web app, and paste its address here. The ERP then saves a backup every week by itself (the last 8 are kept).</p><div class="grid g3" style="gap:10px"><label>Web app address<input id="kpu" placeholder="https://script.google.com/macros/s/…/exec" value=""></label><label>Day<select id="kpd">' + E.opt(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (x) { return [x, x]; }), b.weekday) + '</select></label><label>Keep last<input id="kpk" value="8" inputmode="numeric"></label></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" id="kps">Save</button><button class="btn" id="kpn">Show / new connection key</button></div><div id="kpx" class="small" style="margin-top:8px"></div></section>' +
+        '<section class="card" style="margin-top:12px"><h2>Where photos and documents are kept</h2><p class="small muted">Split so that no account fills up: passport photos stay in the ERP (Cloudflare); documents, bills and class work go to the ERP Google account (email 3); event photos go to the website Google account (email 2). New files move there by themselves within a few minutes.</p><div id="spc" class="grid g3" style="gap:12px"></div>' +
+        '<h3 style="margin-top:14px">Website Google account (email 2) — for event photos</h3><p class="small muted">Paste the same Drive keeper code in an Apps Script project of email 2, deploy it as a Web app, put this key in its Script properties (KEEPER_SECRET), and paste its address here.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="wku" placeholder="https://script.google.com/macros/s/…/exec" style="flex:1;min-width:260px"><button class="btn primary" id="wks">Save</button><button class="btn" id="wkn">Show key</button></div><div id="wkx" class="small" style="margin-top:8px"></div></section>';
+      $('#bdl', v).onclick = function () { var btn = this; E.call('backup.download', {}, btn).then(function (data) {
+        var json = JSON.stringify(data), name = 'CCDS-ERP-backup-' + data.at.slice(0, 10);
+        var save = function (blob, ext) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + ext; document.body.appendChild(a); a.click(); a.remove(); E.toast('Backup downloaded'); VIEWS.backup(v); };
+        if (window.CompressionStream) new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob().then(function (b2) { save(b2, '.json.gz'); }); else save(new Blob([json], { type: 'application/json' }), '.json');
+      }); };
+      if ($('#bdr', v)) $('#bdr', v).onclick = function () { E.call('backup.toDrive', {}, this, 'Sent to Drive').then(function () { VIEWS.backup(v); }); };
+      $('#brs', v).onclick = function () {
+        var f = $('#brf', v).files[0], btn = this; if (!f) { E.toast('Choose the backup file'); return; }
+        var read = /\.gz$/.test(f.name) && window.DecompressionStream ? new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text() : f.text();
+        read.then(function (txt) { E.confirmBox('Restore the ERP from ' + f.name + '? Everything entered after that backup will be lost.', 'Restore').then(function (y) { if (y) E.call('backup.restore', { backup: txt, typed: $('#brt', v).value }, btn, 'Restored').then(function (r) { E.toast(r.restored + ' tables restored from ' + r.from.slice(0, 10)); }); }); });
+      };
+      var gb = function (b) { return b >= 1e9 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(0) + ' MB'; };
+      var meter = function (title, used, limit, note) { var pc = limit ? Math.min(100, used / limit * 100) : 0; return '<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>' + title + '</b><div class="bar" style="margin:8px 0"><i style="width:' + pc + '%;' + (pc >= 80 ? 'background:var(--red)' : '') + '"></i></div><div class="small">' + gb(used) + ' of ' + gb(limit) + ' (' + pc.toFixed(0) + '%)' + (pc >= 80 ? ' — <b style="color:var(--red-d)">nearly full</b>' : '') + '</div>' + (note ? '<div class="small muted">' + note + '</div>' : '') + '</div>'; };
+      E.call('files.space', {}).then(function (sp) {
+        var box = $('#spc', v), h = sp.here, cards = { local: h ? meter('ERP (Cloudflare)', h.total, h.limit, 'Records + passport photos' + (function () { var w = ((h.stores.k3 || {}).waiting || 0) + ((h.stores.k2 || {}).waiting || 0); return w ? ' · ' + w + ' file(s) waiting to move' : ''; })()) : '<div class="muted small">—</div>', k3: '<div class="muted small">Email 3: checking…</div>', k2: '<div class="muted small">Email 2: checking…</div>' };
+        var draw = function () { box.innerHTML = cards.local + cards.k3 + cards.k2; };
+        draw();
+        ['k3', 'k2'].forEach(function (k) {
+          if (!sp.keepers[k]) { cards[k] = '<div class="card" style="box-shadow:none;border:1px dashed var(--line)"><b>' + (k === 'k3' ? 'ERP Google account (email 3)' : 'Website Google account (email 2)') + '</b><div class="small muted" style="margin-top:6px">Not connected yet — files for it wait safely in the ERP until it is.</div></div>'; draw(); return; }
+          E.call('files.space', { store: k }).then(function (r) { cards[k] = r.used !== undefined ? meter(k === 'k3' ? 'ERP Google account (email 3)' : 'Website Google account (email 2)', r.used, r.limit, 'Whole Drive + Gmail of that account') : '<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>' + k + '</b><div class="small" style="color:var(--red-d)">' + esc(r.error || 'No answer') + '</div></div>'; draw(); }).catch(function () {});
+        });
+      }).catch(function () {});
+      $('#wks', v).onclick = function () { E.call('files.webKeeper', { url: $('#wku', v).value.trim() }, this, 'Saved').then(function () { VIEWS.backup(v); }); };
+      $('#wkn', v).onclick = function () { E.call('files.webKeeper', {}, this).then(function (r) { $('#wkx', v).innerHTML = 'Connection key for email 2 (KEEPER_SECRET): <code style="user-select:all">' + esc(r.secret) + '</code>'; }); };
+      $('#kps', v).onclick = function () { E.call('backup.keeper', { url: $('#kpu', v).value.trim() || undefined, weekday: $('#kpd', v).value, keep: $('#kpk', v).value }, this, 'Saved').then(function () { VIEWS.backup(v); }); };
+      $('#kpn', v).onclick = function () { E.call('backup.keeper', { newSecret: !confirm('Keep the current key? (Cancel = make a new one)') }, this).then(function (r) { $('#kpx', v).innerHTML = 'Connection key (paste in the Drive keeper\'s Script properties as KEEPER_SECRET): <code style="user-select:all">' + esc(r.secret || '—') + '</code>'; }); };
+    }).catch(function (r) { E.fail(v, r); });
+  };
   /* Sessions master: every session, its state, and the two actions — open the next one, start it after results. */
   VIEWS.sessions = function (v) {
     E.call('session.master', {}).then(function (rows) {

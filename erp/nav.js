@@ -33,6 +33,7 @@
     ['discounts', 'Discount register', IC.list, function () { return S.user.superAdmin || S.user.kind === 'ad' || S.user.kind === 'fi'; }],
     ['feetools', 'Online pay & receipt tools', I.rupee, 'fees.collect'],
     ['feestructure', 'Fee structure', IC.fee, 'fees.structure'],
+    ['refunds', 'Refunds', I.rupee, 'fees.collect'],
     ['sec', 'Students'],
     ['students', 'Students', IC.student, 'students'],
     ['admissions', 'Online registrations', I.id, function () { return S.user.superAdmin || (S.user.perms['adm.applications'] || 'none') !== 'none'; }],
@@ -88,6 +89,7 @@
     ['settings', 'School settings', IC.gear, 'setup.settings'],
     ['privacy', 'Data privacy', I.shield, heads],
     ['masters', 'Masters', IC.grid, 'masters'],
+    ['backup', 'Backup', I.shield, function () { return !!S.user.superAdmin; }],
     ['sessions', 'Sessions', IC.clock, function () { return S.user.superAdmin || ['sa', 'pr', 'ad', 'of', 'fi'].indexOf(S.user.kind) >= 0; }],
     ['activity', 'Activity log', IC.clock, 'activity']
   ];
