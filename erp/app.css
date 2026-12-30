@@ -224,3 +224,14 @@ a.hcard:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(26,20,20,.1
 .sesban.past{background:#FFF6DB;border:1px solid #F2DC8C;color:#6B4F00}
 .sesmenu[hidden]{display:none}
 .modal form.card{max-height:92vh;overflow-y:auto}
+
+/* final accounts & year end */
+.fabox{overflow-x:auto;margin-top:12px}
+.fahd{text-align:center;margin:6px 0 10px}.fahd b{font-size:17px}
+.fat{width:100%;border-collapse:collapse;font-size:13px}
+.fat th,.fat td{border:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.fat th{background:var(--ground);text-align:left;font-weight:700}
+.fat .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.yestep{display:flex;gap:14px;align-items:flex-start;margin-bottom:10px}
+.yestep .yen{width:30px;height:30px;border-radius:50%;background:var(--ground);display:grid;place-items:center;font-weight:800;flex:none}
+.yestep.ok .yen{background:#E3F4EA;color:var(--green)}
