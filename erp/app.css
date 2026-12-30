@@ -235,3 +235,8 @@ a.hcard:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(26,20,20,.1
 .yestep{display:flex;gap:14px;align-items:flex-start;margin-bottom:10px}
 .yestep .yen{width:30px;height:30px;border-radius:50%;background:var(--ground);display:grid;place-items:center;font-weight:800;flex:none}
 .yestep.ok .yen{background:#E3F4EA;color:var(--green)}
+/* UPI payments to check (30 Dec 2026) */
+.upirow{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.upirow:last-child{border:0}
+.upishot{width:84px;height:84px;border-radius:14px;border:1px dashed var(--line);background:var(--ground);font-size:12px;font-weight:700;cursor:pointer;color:var(--red-d)}.upishot:disabled{color:var(--muted);cursor:default}
+.splitrow{display:grid;grid-template-columns:1.1fr 1fr 1.3fr auto;gap:6px;align-items:end}
+.upiqr{width:240px;margin:8px auto;background:#fff;padding:10px;border-radius:12px;border:1px solid var(--line)}

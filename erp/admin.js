@@ -89,12 +89,51 @@
     if (tab === 'breach') E.call('privacy.report', {}).then(function (r) { b.innerHTML = '<section class="card"><div class="row" style="justify-content:flex-end"><button class="btn primary" id="nb">+ Record a breach</button></div>' + E.table(['Date', 'What happened', 'Who was affected', 'Told the Board', 'Action'], r.breaches.map(function (x) { return [E.d(x.date), esc(x.what), esc(x.affected), x.toldBoard ? 'Yes' : 'No', esc(x.action)]; }), { empty: 'No breach recorded.' }) + '</section>'; $('#nb', b).onclick = function () { E.ask('Breach', E.fld('Date', E.inp('date', E.today(), 'type="date"')) + E.fld('What happened', E.inp('what'), true) + E.fld('Who was affected', E.inp('affected')) + E.fld('Action taken', E.inp('action')) + '<label class="row" style="gap:6px;color:var(--ink)"><input type="checkbox" name="toldBoard" style="width:auto">Told the Data Protection Board</label><label class="row" style="gap:6px;color:var(--ink)"><input type="checkbox" name="toldPeople" style="width:auto">Told the people affected</label>', 'Save').then(function (f) { if (f) E.call('privacy.breach', f, null, 'Recorded').then(function () { VIEWS.privacy(v); }); }); }; }).catch(function (r) { E.fail(b, r); });
   };
 
+  /* ---------- UPI payments sent by parents (screenshot) ---------- */
+  function upiTab(b, v) {
+    var f = S.upiF || 'proof';
+    E.call('pay.upiList', { status: f }).then(function (d) {
+      b.innerHTML = '<section class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="seg">' + [['proof', 'To check' + (d.waiting ? ' (' + d.waiting + ')' : '')], ['paid', 'Approved'], ['rejected', 'Rejected'], ['all', 'All']].map(function (x) { return '<button data-uf="' + x[0] + '" class="' + (f === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        (d.canDecide ? '' : '<span class="muted small">You can see these; approving needs "Approve UPI payments" in Users &amp; Access.</span>') + '</div>' +
+        (d.rows.length ? d.rows.map(function (o) {
+          return '<div class="upirow"><button class="upishot" data-shot="' + esc(o.orderId) + '"' + (o.hasProof ? '' : ' disabled') + '>' + (o.hasProof ? 'View<br>screenshot' : 'No screenshot') + '</button><div style="flex:1;min-width:220px"><div><b>' + esc(o.student) + '</b> <span class="muted small">' + esc(o.className) + ' · Adm. ' + esc(o.admissionNo) + '</span></div>' +
+            '<div class="small">' + esc(o.what.join(' · ')) + '</div><div class="small muted">Sent ' + E.dt(o.sentAt) + (o.utr ? ' · UTR ' + esc(o.utr) : ' · no UTR') + (o.remarks ? ' · “' + esc(o.remarks) + '”' : '') + '</div>' +
+            (o.dupUtr ? '<div class="small" style="color:var(--red-d);font-weight:700">This UTR is already on another payment or receipt — check carefully.</div>' : '') +
+            (o.status === 'paid' ? '<div class="small">' + E.pill('Approved', 'g') + ' by ' + esc(o.decidedBy) + ' · receipt ' + esc(o.receipts) + (o.origAmount !== '' ? ' · parent sent ₹' + o.origAmount + ' (' + esc(o.reason) + ')' : '') + '</div>' : o.status === 'rejected' ? '<div class="small">' + E.pill('Rejected', 'r') + ' by ' + esc(o.decidedBy) + ': ' + esc(o.reason) + '</div>' : '') +
+            '</div><div style="text-align:right"><div class="big" style="font-size:24px">' + E.rs(o.amount) + '</div>' + (o.status === 'proof' && d.canDecide ? '<div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px"><button class="btn primary small" data-ok="' + esc(o.orderId) + '">Approve</button><button class="btn small" data-amt="' + esc(o.orderId) + '">Another amount</button><button class="btn small" data-no="' + esc(o.orderId) + '">Reject</button></div>' : '') + '</div></div>';
+        }).join('') : '<p class="muted">Nothing here.</p>') + '</section>';
+      $$('[data-uf]', b).forEach(function (x) { x.onclick = function () { S.upiF = x.getAttribute('data-uf'); upiTab(b, v); }; });
+      var find = function (id) { return d.rows.filter(function (o) { return o.orderId === id; })[0]; };
+      $$('[data-shot]', b).forEach(function (x) { x.onclick = function () { E.call('pay.upiView', { orderId: x.getAttribute('data-shot') }, x).then(function (r) { E.infoBox('Payment screenshot — ' + find(x.getAttribute('data-shot')).student, '<img src="' + r.dataUrl + '" alt="" style="max-width:100%;max-height:70vh;display:block;margin:auto;border-radius:10px">'); }); }; });
+      $$('[data-no]', b).forEach(function (x) { x.onclick = function () { var o = find(x.getAttribute('data-no')); E.ask('Reject ' + E.rs(o.amount) + ' — ' + o.student, E.fld('Reason (the parent sees this)', E.inp('reason', '', 'placeholder="e.g. Payment not found in the bank"'), true), 'Reject').then(function (fm) { if (fm) E.call('pay.upiDecide', { orderId: o.orderId, action: 'reject', reason: fm.reason }, null, 'Rejected').then(function () { upiTab(b, v); }); }); }; });
+      $$('[data-ok]', b).forEach(function (x) { x.onclick = function () { approve(find(x.getAttribute('data-ok')), null, ''); }; });
+      $$('[data-amt]', b).forEach(function (x) { x.onclick = function () { var o = find(x.getAttribute('data-amt')); E.ask('Amount actually received — ' + o.student, E.fld('Amount received (₹)', E.inp('amount', o.amount, 'type="number" min="1"')) + E.fld('Why is it different?', E.inp('why', '', 'placeholder="e.g. screenshot shows ₹1,500"')), 'Next').then(function (fm) { if (fm) approve(o, fm.amount, fm.why); }); }; });
+      function approve(o, amount, why, extra) {
+        E.call('pay.upiPreview', { orderId: o.orderId, amount: amount == null ? '' : amount }).then(function (p) {
+          var html = '<div style="grid-column:1/-1"><p class="small" style="margin:0 0 6px">' + E.rs(p.amount) + ' will be applied, oldest first:</p><ul class="small" style="margin:0 0 8px;padding-left:18px">' + p.used.map(function (u) { return '<li>' + esc(u.label) + ' — ' + E.rs(u.amount) + (u.full ? '' : ' <b>(part)</b>') + '</li>'; }).join('') + '</ul>' + (p.fineShort ? '<p class="small note">₹' + p.fineShort.amount + ' of the late fine stays due.</p>' : '') + '</div>' +
+            (p.needs.SCHOOL ? E.fld('School receipt no.', E.inp('school', (p.next || {}).SCHOOL || '')) + E.fld('Book no.', E.inp('schoolBook')) : '') + (p.needs.TRANSPORT ? E.fld('Transport receipt no.', E.inp('transport', (p.next || {}).TRANSPORT || '')) + E.fld('Book no.', E.inp('transportBook')) : '');
+          E.ask('Approve UPI payment — ' + o.student, html, 'Approve & make receipt').then(function (fm) {
+            if (!fm) return;
+            var q = Object.assign({ orderId: o.orderId, action: 'approve', amount: amount == null ? '' : amount, why: why || '' }, fm, extra || {});
+            E.api('pay.upiDecide', q).then(function (r) {
+              if (!r.ok && r.code === 'confirm_gap') { E.confirmBox(r.error, 'Save and continue').then(function (y) { if (y) E.call('pay.upiDecide', Object.assign(q, { confirmGap: true }), null, 'Approved').then(function () { upiTab(b, v); }); }); return; }
+              if (!r.ok) { E.toast(r.error); return; }
+              E.toast('Approved — receipt ' + r.data.receipts.map(function (x) { return (x.series === 'SCHOOL' ? 'S-' : 'T-') + x.no; }).join(', ')); upiTab(b, v);
+            });
+          });
+        });
+      }
+    }).catch(function (r) { E.fail(b, r); });
+  }
+
   /* ---------- online payments & receipt tools ---------- */
   VIEWS.feetools = function (v) {
-    var tab = S.ftTab || 'online';
-    v.innerHTML = E.page('Fees & receipts', { online: 'Online payments', receipt: 'Print / correct a receipt', nodue: 'No Due Slip & pay link', bank: 'HDFC gateway' }[tab]) + E.tabs([['online', 'Online payments'], ['receipt', 'Print / correct a receipt'], ['nodue', 'No Due Slip & pay link']].concat(S.user.superAdmin ? [['bank', 'HDFC gateway']] : []), tab) + '<div id="fb"></div>';
+    if (S.query && S.query.tab) { S.ftTab = S.query.tab; S.query.tab = ''; }
+    var tab = S.ftTab || 'upi';
+    v.innerHTML = E.page('Fees & receipts', { upi: 'UPI payments from parents', online: 'HDFC online payments', receipt: 'Print / correct a receipt', nodue: 'No Due Slip & pay link', bank: 'Payment settings' }[tab]) + E.tabs([['upi', 'UPI to check'], ['online', 'HDFC payments'], ['receipt', 'Print / correct a receipt'], ['nodue', 'No Due Slip & pay link']].concat(S.user.superAdmin ? [['bank', 'Payment settings']] : []), tab) + '<div id="fb"></div>';
     E.onTabs(v, function (t) { S.ftTab = t; VIEWS.feetools(v); });
     var b = $('#fb', v);
+    if (tab === 'upi') upiTab(b, v);
     if (tab === 'online') E.call('pay.list', {}).then(function (l) {
       b.innerHTML = '<section class="card">' + E.table(['When', 'Order', 'Student', '₹', 'Status', 'Bank ref.', ''], l.map(function (o) { return [E.dt(o.at), esc(o.orderId) + (o.practice ? ' ' + E.pill('practice', 'y') : ''), esc(o.student) + ' <span class="muted small">' + esc(o.admissionNo) + '</span>', E.rs(o.amount), E.pill(o.status, o.status === 'paid' ? 'g' : o.status === 'failed' ? 'r' : 'y'), esc(o.txnId), o.needsReceipt ? '<button class="btn small primary" data-r="' + o.orderId + '">Enter receipt no.</button>' : (o.status === 'paid' ? E.pill('receipt made', 'g') : '')]; }), { empty: 'No online payments yet.' }) + '</section>';
       $$('[data-r]', b).forEach(function (x) { x.onclick = function () { var o = l.filter(function (y) { return y.orderId === x.getAttribute('data-r'); })[0]; E.ask('Receipt for ' + o.student + ' — ' + E.rs(o.amount), (o.series.indexOf('SCHOOL') >= 0 ? E.fld('School receipt no.', E.inp('school')) + E.fld('Book no.', E.inp('schoolBook')) : '') + (o.series.indexOf('TRANSPORT') >= 0 ? E.fld('Transport receipt no.', E.inp('transport')) + E.fld('Book no.', E.inp('transportBook')) : ''), 'Save receipt').then(function (f) { if (!f) return; f.orderId = o.orderId; var go = function (c) { f.confirmGap = c; E.api('pay.receipt', f).then(function (r) { if (r.code === 'confirm_gap') { E.confirmBox(r.error, 'Save').then(function (y) { if (y) go(true); }); return; } if (!r.ok) { E.toast(r.error); return; } E.toast('Receipt saved'); VIEWS.feetools(v); }); }; go(false); }); }; });
@@ -121,7 +160,10 @@
       });
     }); }
     if (tab === 'bank') E.call('pay.settings', {}).then(function (d) {
-      b.innerHTML = '<section class="card" style="max-width:640px">' + (d.practice ? '<p class="note">Practice mode — the pay page works with no money until the HDFC details are saved and switched on.</p>' : '<p class="note ok">Live: payments go to HDFC (' + esc(d.mode) + ').</p>') + '<div class="grid g2" style="gap:10px">' + E.fld('Merchant ID', '<input id="m1" value="' + esc(d.merchantId) + '">') + E.fld('Payment page client ID', '<input id="m2" value="' + esc(d.clientId) + '">') + E.fld('API key ' + (d.apiKeySaved ? '(saved — type only to change)' : ''), '<input id="m3" type="password" autocomplete="off">') + E.fld('Mode', '<select id="m4">' + E.opt([['test', 'Test (sandbox)'], ['live', 'Live']], d.mode) + '</select>') + E.fld('Return address', '<input id="m5" value="' + esc(d.returnUrl) + '">') + '<label class="row" style="gap:6px;color:var(--ink)"><input type="checkbox" id="m6" style="width:auto"' + (d.on ? ' checked' : '') + '>Online payment on</label></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" id="ms">Save</button></div><p class="muted small">The API key is stored on the server only and is never shown again.</p></section>';
+      var u = d.upi || {};
+      b.innerHTML = '<section class="card" style="max-width:640px"><h2>UPI (QR code and screenshot)</h2><p class="muted small">Parents pay the exact amount by UPI and upload the screenshot; the school checks it. The same QR appears on the counter screen and on fee slips.</p><div class="grid g2" style="gap:10px">' + E.fld('School UPI ID', '<input id="u1" value="' + esc(u.id || '') + '">') + E.fld('Name shown to the parent', '<input id="u2" value="' + esc(u.name || '') + '">') + '</div><label class="row" style="gap:8px;margin-top:8px"><input type="checkbox" id="u3" style="width:auto"' + (u.on !== false ? ' checked' : '') + '> UPI payment on</label><button class="btn primary" id="us" style="margin-top:10px">Save UPI</button></section>' +
+        '<section class="card" style="max-width:640px"><h2>HDFC gateway (cards, net banking)</h2>' + (d.practice ? '<p class="note">Practice mode — the pay page works with no money until the HDFC details are saved and switched on.</p>' : '<p class="note ok">Live: payments go to HDFC (' + esc(d.mode) + ').</p>') + '<div class="grid g2" style="gap:10px">' + E.fld('Merchant ID', '<input id="m1" value="' + esc(d.merchantId) + '">') + E.fld('Payment page client ID', '<input id="m2" value="' + esc(d.clientId) + '">') + E.fld('API key ' + (d.apiKeySaved ? '(saved — type only to change)' : ''), '<input id="m3" type="password" autocomplete="off">') + E.fld('Mode', '<select id="m4">' + E.opt([['test', 'Test (sandbox)'], ['live', 'Live']], d.mode) + '</select>') + E.fld('Return address', '<input id="m5" value="' + esc(d.returnUrl) + '">') + '<label class="row" style="gap:6px;color:var(--ink)"><input type="checkbox" id="m6" style="width:auto"' + (d.on ? ' checked' : '') + '>Online payment on</label></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" id="ms">Save</button></div><p class="muted small">The API key is stored on the server only and is never shown again.</p></section>';
+      $('#us', b).onclick = function () { E.call('pay.upiSettings', { upiId: $('#u1', b).value, upiName: $('#u2', b).value, upiOn: $('#u3', b).checked }, this, 'Saved').then(function (c) { S.boot.settings.upiId = c.id; S.boot.settings.upiName = c.name; S.boot.settings.upiOn = String(c.on); }); };
       $('#ms', b).onclick = function () { E.call('pay.saveSettings', { merchantId: $('#m1', b).value, clientId: $('#m2', b).value, apiKey: $('#m3', b).value, mode: $('#m4', b).value, returnUrl: $('#m5', b).value, on: $('#m6', b).checked }, this, 'Saved').then(function () { VIEWS.feetools(v); }); };
     }).catch(function (r) { E.fail(b, r); });
   };
@@ -160,6 +202,7 @@
   function money(n) { n = Number(n) || 0; return n ? n.toLocaleString('en-IN') : '—'; }
   E.printReceipt = function (p) {
     var no = (p.series === 'SCHOOL' ? 'S-' : 'T-') + p.no;
+    if (p.modes && p.modes.length > 1) p = Object.assign({}, p, { payMode: p.modes.map(function (x) { return x.mode + ' ₹' + Number(x.amount).toLocaleString('en-IN'); }).join(' + '), payRef: p.modes.filter(function (x) { return x.mode !== 'Cash'; }).map(function (x) { return x.ref; }).join(', ') });
     var copy = function (tag) {
       return '<div class="cp">' + slipHead(p.school) + slipTitle(tag, p.series === 'SCHOOL' ? 'FEE RECEIPT' : 'TRANSPORT FEE RECEIPT', p.session || '', 'RECEIPT NO.', no, p.date) + slipWho(p.payer) +
         '<table><thead><tr><th>#</th><th>Fee head</th><th>Months</th><th class="n">Amount</th><th class="n">Concession</th><th class="n">Paid (₹)</th></tr></thead><tbody>' +
@@ -171,6 +214,22 @@
         slipFoot('Fees are due by the last day of each month; a late fine applies per month after that.', 'R' + no, 'Office · ' + (p.byName || '')) + '</div>';
     };
     E.printDoc('Receipt ' + no, '<div class="sheet2">' + copy('OFFICE COPY') + CUT + copy('PARENT COPY') + '</div>', RCSS, true);
+  };
+  /* Fee due slips with an exact-amount UPI QR (30 Dec 2026): two children per A4 landscape sheet. */
+  E.printDueSlips = function (list) {
+    if (!list.length) { E.toast('Nothing is due for these students.'); return; }
+    var sch = { address: S.boot.settings.address, affiliation: S.boot.settings.cbseAffiliationNo, phone: S.boot.settings.phone, website: S.boot.settings.website }, today = E.today();
+    var st = S.boot.settings, payee = (st.upiName || st.schoolName || 'CCDS Khagaul') + ' · ' + (st.upiId || '8340270835@okbizaxis');
+    var slip = function (x) {
+      return '<div class="cp">' + slipHead(sch) + slipTitle('FEE DUE', 'FEE DUE SLIP', st.currentSession || '', 'ADM. NO.', x.admissionNo, today) + slipWho({ name: x.name, admissionNo: x.admissionNo, father: x.fatherName, className: x.className }) +
+        '<table><thead><tr><th>Fee head</th><th>Month</th><th class="n">Due (₹)</th></tr></thead><tbody>' + x.lines.map(function (l) { return '<tr><td><b>' + esc(l.head) + '</b>' + (l.late ? ' <span style="color:#B3141B;font-weight:700">late</span>' : '') + '</td><td>' + esc(l.month || '—') + '</td><td class="n">' + money(l.amount) + '</td></tr>'; }).join('') +
+        (x.fine ? '<tr><td><b>Late fine</b></td><td>—</td><td class="n">' + money(x.fine) + '</td></tr>' : '') +
+        '<tr><td colspan="2" style="text-align:right;font-weight:800;border-bottom:2px solid #1A1414">TOTAL DUE TODAY</td><td class="n" style="font:800 15px Montserrat,sans-serif;border-bottom:2px solid #1A1414">₹' + Number(x.amount).toLocaleString('en-IN') + '</td></tr></tbody></table>' +
+        '<div style="display:flex;gap:14px;align-items:center;margin-top:auto;position:relative;border:1.5px solid #1A1414;border-radius:10px;padding:10px 12px"><div style="width:118px;height:118px;flex:none">' + E.qr(x.upi, 3) + '</div><div style="font-size:11.5px;line-height:1.55"><b style="font-size:13px">Scan with any UPI app to pay ₹' + Number(x.amount).toLocaleString('en-IN') + '</b><br>Pays to ' + esc(payee) + '<br>After paying, upload the screenshot in the Parent app (Pay online) or show it at the school office.<br><span class="k">Amount is as on ' + E.d(today) + '; a late fine is added per month after the month ends.</span></div></div></div>';
+    };
+    var pages = [];
+    for (var i = 0; i < list.length; i += 2) pages.push('<div class="sheet2">' + slip(list[i]) + (list[i + 1] ? CUT + slip(list[i + 1]) : '<div style="flex:1"></div>') + '</div>');
+    E.printDoc('Fee due slips', pages.join(''), RCSS + '.cp svg{width:100%;height:100%}', true);
   };
   E.printNoDue = function (n) {
     var t = n.totals, rows = [['School fees (tuition, annual, exam &amp; others)', t.school, t.concession, t.school - t.concession], ['Late fines', t.fine, 0, t.fine], ['Bus / van fee', t.transport, 0, t.transport]];

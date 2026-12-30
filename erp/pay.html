@@ -11,6 +11,7 @@
 <body>
 <div class="wrap" id="app"></div>
 <script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="pub.js"></script>
 <script>
 /* Online fee payment page (approved design "Online pay"). Opened from the pay link the office sends (?t=…),
@@ -25,26 +26,66 @@
   P.call('pay.info', { t: t }).then(draw).catch(function (r) { P.msg(b, esc(r.error), 'bad'); });
 
   function draw(d) {
-    if (!d.items.length) { b.innerHTML = card(d) + '<div class="pmsg ok">Nothing is due right now. Thank you!</div>'; return; }
-    b.innerHTML = card(d) + (d.practice ? '<div class="pmsg warn"><b>Practice mode.</b> No money will be taken — the school is still setting up online payment.</div>' : '') +
-      '<div class="card"><h2>What would you like to pay?</h2><p class="muted small">Months already due are ticked. You can untick or add later months.</p>' +
-      d.items.map(function (i, n) { return '<label class="item" style="margin:0;color:var(--ink)"><input type="checkbox" data-n="' + n + '"' + (i.due ? ' checked' : '') + '><span><b>' + esc(i.head) + '</b>' + (i.month && !i.single ? ' · ' + esc(i.month) : '') + (late(i) ? ' <span class="pill r">late</span>' : '') + '<br><span class="muted small">' + (i.series === 'TRANSPORT' ? 'Bus fee' : 'School fee') + (i.due ? ' · due' : ' · not due yet') + '</span></span><span class="amt">' + P.rs(i.amount) + '</span></label>'; }).join('') +
-      '<div id="fine"></div><div class="total"><span>Total</span><b id="tot">₹0</b></div><button class="btn primary block" id="go">Pay now</button><p class="muted small" style="text-align:center;margin-top:8px">UPI, cards and net banking on the secure HDFC Bank page.</p></div>';
-    function late(i) { return /tuition/i.test(i.head) && (d.lateMonths || []).indexOf(i.month) >= 0; }
-    function sum() {
-      var pick = P.$$('[data-n]', b).filter(function (x) { return x.checked; }).map(function (x) { return d.items[+x.getAttribute('data-n')]; });
-      var fine = pick.filter(late).length * (d.finePerMonth || 0), tot = pick.reduce(function (a, i) { return a + i.amount; }, 0) + fine;
-      $('#fine').innerHTML = fine ? '<div class="item"><span><b>Late fine</b><br><span class="muted small">' + P.rs(d.finePerMonth) + ' for each late month of tuition fee</span></span><span class="amt">' + P.rs(fine) + '</span></div>' : '';
-      $('#tot').textContent = P.rs(tot); $('#go').disabled = !pick.length; return pick;
+    var top = card(d) + (d.last && d.last.status === 'rejected' ? '<div class="pmsg bad">Your last UPI payment of ' + P.rs(d.last.amount) + ' was not accepted: <b>' + esc(d.last.reason) + '</b>. Please pay again, or contact the school office.</div>' : '');
+    if (d.waiting) { b.innerHTML = top + '<div class="card" style="text-align:center"><div class="tick" style="background:var(--yellow-l);color:#7a5600">…</div><h2>Payment being checked</h2><div class="big">' + P.rs(d.waiting.amount) + '</div><p class="muted small">Sent on ' + esc(P.d(d.waiting.sentAt)) + '. The school office will check it and make the receipt — you will see it in the parent app. You can pay again after that.</p></div>'; return; }
+    if (!d.items.length) { b.innerHTML = top + '<div class="pmsg ok">Nothing is due for this session. Thank you!</div>'; return; }
+    // one row per month, oldest first; months must be paid in order
+    var G = [];
+    d.items.forEach(function (i) { var g = G[i.g] || (G[i.g] = { items: [], month: i.month, amount: 0, fine: 0, late: false, due: true }); g.items.push(i); g.amount += i.amount; if (i.late) { g.fine += i.fine || 0; g.late = true; } if (!i.due) g.due = false; });
+    var pick = G.map(function (g) { return g.due; });
+    var noOnline = !d.upi && !d.hdfc && !d.practice;
+    b.innerHTML = top + (!d.upi && d.practice ? '<div class="pmsg warn"><b>Practice mode.</b> No money will be taken — the school is still setting up online payment.</div>' : '') +
+      '<div class="card"><h2>What would you like to pay?</h2><p class="muted small">Fees are paid from the oldest month. Months already due are ticked — you can untick the later ones, or add the next months to pay in advance.</p>' +
+      G.map(function (g, n) { return '<label class="item" style="margin:0;color:var(--ink);align-items:flex-start"><input type="checkbox" data-g="' + n + '"><span><b>' + esc(g.month) + '</b>' + (g.late ? ' <span class="pill r">late</span>' : '') + (!g.due ? ' <span class="pill">advance</span>' : '') + '<br><span class="muted small">' + g.items.map(function (i) { return esc(i.head) + ' ' + P.rs(i.amount); }).join(' · ') + (g.late ? ' · late fine ' + P.rs(g.fine) : '') + '</span></span><span class="amt">' + P.rs(g.amount + g.fine) + '</span></label>'; }).join('') +
+      '<div class="total"><span>Total</span><b id="tot">₹0</b></div>' +
+      (d.upi ? '<button class="btn primary block" id="upi" style="margin-top:12px">Pay by UPI</button>' : '') +
+      (d.hdfc || (!d.upi && d.practice) ? '<button class="btn block" id="go" style="margin-top:8px">' + (d.hdfc ? 'Pay by card / net banking (HDFC)' : 'Pay now') + '</button>' : '') +
+      (noOnline ? '<div class="pmsg">Online payment is not available right now. Please pay at the school office.</div>' : '') + '<div id="err"></div></div>';
+    function paint() {
+      P.$$('[data-g]', b).forEach(function (x) { x.checked = pick[+x.getAttribute('data-g')]; });
+      var tot = 0; G.forEach(function (g, n) { if (pick[n]) tot += g.amount + g.fine; });
+      $('#tot').textContent = P.rs(tot);
+      P.$$('#upi,#go', b).forEach(function (x) { x.disabled = !tot; });
     }
-    P.$$('[data-n]', b).forEach(function (x) { x.onchange = sum; }); sum();
-    $('#go').onclick = function () {
-      var btn = this, keys = sum().map(function (i) { return i.key; }); P.busy(btn, true);
-      P.call('pay.start', { t: t, keys: keys }).then(function (r) {
+    P.$$('[data-g]', b).forEach(function (x) { x.onchange = function () { var n = +x.getAttribute('data-g'); if (x.checked) { for (var i = 0; i <= n; i++) pick[i] = true; } else { for (var j = n; j < G.length; j++) pick[j] = false; } paint(); }; });
+    paint();
+    function keys() { var k = []; G.forEach(function (g, n) { if (pick[n]) g.items.forEach(function (i) { k.push(i.key); }); }); return k; }
+    if ($('#upi')) $('#upi').onclick = function () {
+      var btn = this; P.busy(btn, true);
+      P.call('pay.upiStart', { t: t, keys: keys() }).then(function (r) { upiScreen(d, r); }).catch(function (r) { P.busy(btn, false); P.msg($('#err'), esc(r.error), 'bad'); });
+    };
+    if ($('#go')) $('#go').onclick = function () {
+      var btn = this; P.busy(btn, true);
+      P.call('pay.start', { t: t, keys: keys() }).then(function (r) {
         if (r.redirect) { location.href = r.redirect; return; }
         if (r.practice) return practice(r);
-      }).catch(function (r) { P.busy(btn, false); P.msg($('#fine'), esc(r.error), 'bad'); });
+      }).catch(function (r) { P.busy(btn, false); P.msg($('#err'), esc(r.error), 'bad'); });
     };
+  }
+  /* UPI: exact-amount QR (and the UPI app on a phone), then the screenshot. */
+  function upiScreen(d, r) {
+    var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    b.innerHTML = card(d) + '<div class="card" style="text-align:center"><div class="muted small">Pay exactly</div><div class="big" style="font-size:36px">' + P.rs(r.amount) + '</div><div class="muted small">' + esc(r.months.join(', ')) + (r.fine ? ' · incl. late fine ' + P.rs(r.fine) : '') + '</div>' +
+      (phone ? '<a class="btn primary block" href="' + esc(r.upi) + '" style="margin:14px 0 6px">Pay with UPI app</a><p class="muted small" style="margin:0 0 10px">Opens Google Pay, PhonePe, Paytm or your bank app with the amount filled in.</p><details><summary class="small" style="cursor:pointer">Show QR code instead</summary>' : '') +
+      '<div style="width:220px;margin:12px auto;background:#fff;padding:10px;border-radius:12px;border:1px solid #eee">' + P.qr(r.upi, 5) + '</div><p class="muted small" style="margin:0">Scan with any UPI app · pays to <b>' + esc(r.payee.name) + '</b><br>UPI ID ' + esc(r.payee.id) + '</p>' + (phone ? '</details>' : '') + '</div>' +
+      '<div class="card"><h2>After paying, send the screenshot</h2><p class="muted small">The school checks it and makes the receipt. You will see the receipt in the parent app.</p>' +
+      '<label>Payment screenshot <span style="color:var(--red)">*</span><input type="file" id="shot" accept="image/*"></label><div id="pv"></div>' +
+      '<label>UTR / UPI reference no. <span class="muted">(optional)</span><input id="utr" inputmode="numeric" maxlength="30" placeholder="12-digit number on the payment screen"></label>' +
+      '<label>Remarks <span class="muted">(optional)</span><input id="rem" maxlength="300"></label>' +
+      '<button class="btn primary block" id="send" disabled>Send screenshot</button><div id="err"></div></div>';
+    var img = '';
+    $('#shot').onchange = function () { var f = this.files[0]; if (!f) return; shrink(f, function (u) { img = u; $('#pv').innerHTML = '<img src="' + u + '" alt="" style="max-width:160px;border-radius:10px;margin:6px 0">'; $('#send').disabled = false; }); };
+    $('#send').onclick = function () {
+      var btn = this; if (!img) return; P.busy(btn, true);
+      P.call('pay.upiProof', { t: t, orderId: r.orderId, image: img, utr: $('#utr').value, remarks: $('#rem').value }).then(function () {
+        b.innerHTML = '<div class="card" style="text-align:center"><div class="tick" style="background:var(--green-l);color:var(--green)">✓</div><h2>Screenshot sent</h2><div class="big">' + P.rs(r.amount) + '</div><p class="muted small">The school office will check the payment and make the receipt. You will see it in the parent app. If anything is wrong, you will see the reason there.</p></div>';
+      }).catch(function (e) { P.busy(btn, false); P.msg($('#err'), esc(e.error), 'bad'); });
+    };
+  }
+  function shrink(file, done) {
+    var rd = new FileReader();
+    rd.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); done(c.toDataURL('image/jpeg', 0.8)); }; im.src = rd.result; };
+    rd.readAsDataURL(file);
   }
   function card(d) { return '<div class="card"><div class="row sp"><div><div class="muted small">Student</div><b style="font-size:17px">' + esc(d.student.name) + '</b><div class="muted small">' + esc(d.student.className) + ' · Adm. ' + esc(d.student.admissionNo) + '</div></div></div></div>'; }
   function practice(r) {
