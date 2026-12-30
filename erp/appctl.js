@@ -146,13 +146,26 @@
     var F = S.acUsers = S.acUsers || { who: 'parents', q: '', state: '' };
     E.call('appctl.users', F).then(function (l) {
       b.innerHTML = '<section class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="seg" style="margin:0"><button data-w="parents" class="' + (F.who === 'parents' ? 'on' : '') + '">Parents</button><button data-w="teachers" class="' + (F.who === 'teachers' ? 'on' : '') + '">Teachers</button></div><label style="flex:2;min-width:180px">Search<input id="uq" value="' + esc(F.q) + '" placeholder="login, name, child, mobile…"></label>' +
-        '<label>Show<select id="us"><option value="">All</option><option value="using"' + (F.state === 'using' ? ' selected' : '') + '>Have used the app</option><option value="never"' + (F.state === 'never' ? ' selected' : '') + '>Never signed in</option><option value="off"' + (F.state === 'off' ? ' selected' : '') + '>Switched off</option></select></label><button class="btn primary" id="ugo">Show</button></div><div class="muted small" style="margin-top:8px">' + l.total + ' login(s). Parent passwords are reset from the student’s profile (Parent login); teacher passwords from Users &amp; access.</div></section>' +
+        '<label>Show<select id="us"><option value="">All</option><option value="using"' + (F.state === 'using' ? ' selected' : '') + '>Have used the app</option><option value="never"' + (F.state === 'never' ? ' selected' : '') + '>Never signed in</option><option value="off"' + (F.state === 'off' ? ' selected' : '') + '>Switched off</option></select></label><button class="btn primary" id="ugo">Show</button></div><div class="muted small" style="margin-top:8px">' + l.total + ' login(s). A parent\u2019s password is reset from the student\u2019s profile (Parents &amp; address tab \u25b8 Parent app login); teacher passwords from Users &amp; access.</div></section>' +
+        (F.who === 'parents' && S.user.superAdmin ? '<section class="card"><h2 style="margin:0">Logins for all families</h2><p class="muted small" style="margin:4px 0 10px">Makes a login for every family that has none yet, with the starting password below. Download the list and send each family its login on WhatsApp. Families that already have a login are not changed.</p><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label>Starting password<select id="usp"><option value="123456"' + (l.startMode !== 'dob' ? ' selected' : '') + '>123456</option><option value="dob"' + (l.startMode === 'dob' ? ' selected' : '') + '>Eldest child\u2019s date of birth (ddmmyyyy)</option></select></label><button class="btn primary" id="umk">Make logins</button></div><div id="umr"></div></section>' : '') +
         '<section class="card">' + E.table(['Login', 'Name', F.who === 'parents' ? 'Children' : 'Mobile', 'Last sign-in', 'App'], l.rows.map(function (r) {
           return [esc(r.username), esc(r.name || ''), esc(F.who === 'parents' ? r.children : r.mobile), r.lastLogin ? E.dt(r.lastLogin) : '<span class="muted">never</span>', '<label class="asw mini' + (r.active ? ' on' : '') + '"><input type="checkbox" data-us="' + r.id + '"' + (r.active ? ' checked' : '') + (S.user.superAdmin ? '' : ' disabled') + '><span class="knob"></span><span>' + (r.active ? 'On' : 'Off') + '</span></label>'];
         }), { empty: 'No login for this choice.' }) + '</section>';
       $$('[data-w]', b).forEach(function (x) { x.onclick = function () { F.who = x.getAttribute('data-w'); users(b); }; });
       var go = function () { F.q = $('#uq', b).value.trim(); F.state = $('#us', b).value; users(b); };
       $('#ugo', b).onclick = go; $('#uq', b).onkeydown = function (e) { if (e.key === 'Enter') go(); };
+      if ($('#usp', b)) $('#usp', b).onchange = function () { E.call('setup.saveSetting', { key: 'parentStartPassword', value: this.value }, null, 'Starting password saved'); };
+      if ($('#umk', b)) $('#umk', b).onclick = function () {
+        var btn = this;
+        E.confirmBox('Make app logins for every family that has none yet?', 'Make logins').then(function (y) {
+          if (!y) return;
+          E.call('parents.makeAll', {}, btn).then(function (r) {
+            var csv = 'Login ID,Password,Child,Mobile\n' + r.made.map(function (m) { return [String(m.username).split('@')[0], m.password, m.child, m.mobile || ''].map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+            $('#umr', b).innerHTML = '<div class="note" style="margin-top:10px"><b>' + r.made.length + '</b> new login(s) made; ' + r.total + ' families in all. ' + (r.made.length ? '<button class="btn primary" id="umd">Download the list (Excel)</button> <span class="muted small">The passwords are shown only now.</span>' : '') + '</div>';
+            if ($('#umd', b)) $('#umd', b).onclick = function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'Parent-app-logins-' + E.today() + '.csv'; document.body.appendChild(a); a.click(); a.remove(); };
+          });
+        });
+      };
       $$('[data-us]', b).forEach(function (c) { c.onchange = function () { E.call('appctl.userSwitch', { id: c.getAttribute('data-us'), on: c.checked }, null, c.checked ? 'App login on' : 'App login off — signed out').then(function () { users(b); }).catch(function () { c.checked = !c.checked; }); }; });
     }).catch(function (r) { E.fail(b, r); });
   }

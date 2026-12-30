@@ -369,21 +369,62 @@
     E.call('backup.status', {}).then(function (b) {
       v.innerHTML = E.page('Setup', 'Backup', '', 'A backup is a full copy of the ERP\'s records (students, fees, receipts, marks, staff, accounts …). Keep one on this computer and one in the ERP Google account\'s Drive. Photos and documents are kept in Google Drive separately.') +
         E.tiles([['Last backup', b.last ? E.d(b.last.slice(0, 10)) : 'Never', b.days === null || b.days >= 8 ? 'r' : 'g'], ['Weekly to Drive', b.keeper ? 'Every ' + b.weekday : 'Not connected', b.keeper ? 'g' : 'y'], ['Last automatic', b.lastAuto ? E.d(b.lastAuto.slice(0, 10)) + ' · ' + b.autoResult : '—', /fail/.test(b.autoResult) ? 'r' : '']]) +
-        '<div class="grid g2" style="gap:12px"><section class="card"><h2>Back up now</h2><p class="small muted">Downloads one file to this computer (a few MB). Keep it in a safe folder or a pen drive.</p><div class="row" style="gap:8px"><button class="btn primary" id="bdl">Download backup</button>' + (b.keeper ? '<button class="btn" id="bdr">Save to Drive now</button>' : '') + '</div></section>' +
+        '<div class="grid g2" style="gap:12px"><section class="card"><h2>Back up now</h2><p class="small muted">Downloads one file to this computer. Keep it in a safe folder or a pen drive.</p><div class="row" style="gap:8px"><button class="btn primary" id="bdl">Download backup</button>' + (b.keeper ? '<button class="btn" id="bdr">Save to Drive now</button>' : '') + '</div></section>' +
         '<section class="card"><h2>Restore</h2><p class="small muted">Puts the whole ERP back to how it was in a backup file. Everything entered after that backup is lost. Use only if something has gone badly wrong.</p><input type="file" id="brf" accept=".gz,.json"><div class="row" style="gap:8px;margin-top:8px"><input id="brt" placeholder="Type RESTORE" style="max-width:160px"><button class="btn" id="brs">Restore</button></div></section></div>' +
-        '<section class="card" style="margin-top:12px"><h2>Weekly backup to the ERP Google account</h2><p class="small muted">One time: in the ERP email\'s Apps Script, paste the "Drive keeper" code, deploy it as a Web app, and paste its address here. The ERP then saves a backup every week by itself (the last 8 are kept).</p><div class="grid g3" style="gap:10px"><label>Web app address<input id="kpu" placeholder="https://script.google.com/macros/s/…/exec" value=""></label><label>Day<select id="kpd">' + E.opt(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (x) { return [x, x]; }), b.weekday) + '</select></label><label>Keep last<input id="kpk" value="8" inputmode="numeric"></label></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" id="kps">Save</button><button class="btn" id="kpn">Show / new connection key</button></div><div id="kpx" class="small" style="margin-top:8px"></div></section>' +
+        '<section class="card" style="margin-top:12px"><h2>Weekly backup to the ERP Google account</h2><p class="small muted">One time: in the ERP email\'s Apps Script, paste the "Drive keeper" code, deploy it as a Web app, and paste its address here. The ERP then saves a backup every week by itself, in that Drive under CCDS ERP files ▸ Backups (the last 8 weekly files are kept; ones saved with \u201cSave to Drive now\u201d stay until you delete them).</p><div class="grid g3" style="gap:10px"><label>Web app address<input id="kpu" placeholder="https://script.google.com/macros/s/…/exec" value=""></label><label>Day<select id="kpd">' + E.opt(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (x) { return [x, x]; }), b.weekday) + '</select></label><label>Keep last<input id="kpk" value="8" inputmode="numeric"></label></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" id="kps">Save</button><button class="btn" id="kpn">Show / new connection key</button></div><div id="kpx" class="small" style="margin-top:8px"></div></section>' +
         '<section class="card" style="margin-top:12px"><h2>Where photos and documents are kept</h2><p class="small muted">Split so that no account fills up: passport photos stay in the ERP (Cloudflare); documents, bills and class work go to the ERP Google account (email 3); event photos go to the website Google account (email 2). New files move there by themselves within a few minutes.</p><div id="spc" class="grid g3" style="gap:12px"></div>' +
         '<h3 style="margin-top:14px">Website Google account (email 2) — for event photos</h3><p class="small muted">Paste the same Drive keeper code in an Apps Script project of email 2, deploy it as a Web app, put this key in its Script properties (KEEPER_SECRET), and paste its address here.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="wku" placeholder="https://script.google.com/macros/s/…/exec" style="flex:1;min-width:260px"><button class="btn primary" id="wks">Save</button><button class="btn" id="wkn">Show key</button></div><div id="wkx" class="small" style="margin-top:8px"></div></section>';
-      $('#bdl', v).onclick = function () { var btn = this; E.call('backup.download', {}, btn).then(function (data) {
-        var json = JSON.stringify(data), name = 'CCDS-ERP-backup-' + data.at.slice(0, 10);
-        var save = function (blob, ext) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + ext; document.body.appendChild(a); a.click(); a.remove(); E.toast('Backup downloaded'); VIEWS.backup(v); };
-        if (window.CompressionStream) new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob().then(function (b2) { save(b2, '.json.gz'); }); else save(new Blob([json], { type: 'application/json' }), '.json');
-      }); };
-      if ($('#bdr', v)) $('#bdr', v).onclick = function () { E.call('backup.toDrive', {}, this, 'Sent to Drive').then(function () { VIEWS.backup(v); }); };
+      $('#bdl', v).onclick = function () {
+        var btn = this; E.busy(btn, true, 'Preparing…');
+        var save = function (blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); E.toast('Backup downloaded'); VIEWS.backup(v); };
+        // the online ERP sends one ready gzip file; an older server sends the records, zipped here
+        fetch(E.API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'backup.file', token: S.token, data: {} }) }).then(function (r) {
+          if (/gzip/.test(r.headers.get('Content-Type') || '')) return r.blob().then(function (b) { E.busy(btn, false); save(b, 'CCDS-ERP-backup-' + E.today() + '.json.gz'); });
+          return r.json().then(function (j) {
+            if (j.code !== 'bad_action') { E.busy(btn, false); E.toast(j.error || 'The backup could not be made.'); return; }
+            return E.call('backup.download', {}).then(function (data) {
+              E.busy(btn, false);
+              var json = JSON.stringify(data), name = 'CCDS-ERP-backup-' + data.at.slice(0, 10);
+              if (window.CompressionStream) new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob().then(function (b2) { save(b2, name + '.json.gz'); }); else save(new Blob([json], { type: 'application/json' }), name + '.json');
+            });
+          });
+        }).catch(function () { E.busy(btn, false); E.toast('Cannot reach the ERP. Check the internet connection and try again.'); });
+      };
+      if ($('#bdr', v)) $('#bdr', v).onclick = function () { E.call('backup.toDrive', {}, this, 'Saved to Drive').then(function () { VIEWS.backup(v); }); };
       $('#brs', v).onclick = function () {
-        var f = $('#brf', v).files[0], btn = this; if (!f) { E.toast('Choose the backup file'); return; }
+        var f = $('#brf', v).files[0], btn = this, typed = $('#brt', v).value; if (!f) { E.toast('Choose the backup file'); return; }
+        if (String(typed).trim().toUpperCase() !== 'RESTORE') { E.toast('Type RESTORE to confirm.'); return; }
         var read = /\.gz$/.test(f.name) && window.DecompressionStream ? new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text() : f.text();
-        read.then(function (txt) { E.confirmBox('Restore the ERP from ' + f.name + '? Everything entered after that backup will be lost.', 'Restore').then(function (y) { if (y) E.call('backup.restore', { backup: txt, typed: $('#brt', v).value }, btn, 'Restored').then(function (r) { E.toast(r.restored + ' tables restored from ' + r.from.slice(0, 10)); }); }); });
+        read.then(function (txt) {
+          var b; try { b = JSON.parse(txt); } catch (e) { E.toast('This is not a CCDS ERP backup file.'); return; }
+          if (!b || b.app !== 'CCDS Khagaul ERP' || !b.tables) { E.toast('This is not a CCDS ERP backup file.'); return; }
+          E.confirmBox('Restore the ERP from ' + f.name + ' (' + String(b.at || '').slice(0, 10) + ')? Everything entered after that backup will be lost.', 'Restore').then(function (y) {
+            if (!y) return;
+            // pieces of at most ~1 MB: every table as groups of 400 rows
+            var parts = [];
+            Object.keys(b.tables).forEach(function (t) {
+              var list = b.tables[t] || [], chunks = [];
+              if (b.format === 'chunks') chunks = list.map(function (c) { return JSON.stringify(c); });
+              else for (var i = 0; i < list.length; i += 400) { var rows = list.slice(i, i + 400), cols = []; rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); }); chunks.push(JSON.stringify({ c: cols, r: rows.map(function (r) { return cols.map(function (k) { return r[k] === undefined || r[k] === '' ? null : r[k]; }); }) })); }
+              var cur = [], size = 0, start = 0;
+              chunks.forEach(function (c, i) { if (cur.length && size + c.length > 1100000) { parts.push({ table: t, start: start, chunks: cur }); start = i; cur = []; size = 0; } cur.push(c); size += c.length; });
+              if (cur.length) parts.push({ table: t, start: start, chunks: cur });
+            });
+            E.busy(btn, true, 'Starting…');
+            E.api('backup.restoreStart', { typed: typed, from: b.at }).then(function (r) {
+              if (!r.ok && r.code === 'bad_action') return E.call('backup.restore', { backup: txt, typed: typed }).then(function (x) { E.busy(btn, false); E.toast(x.restored + ' tables restored from ' + x.from.slice(0, 10)); });
+              if (!r.ok) { E.busy(btn, false); E.toast(r.error); return; }
+              var id = r.data.id, i = 0;
+              var next = function () {
+                if (i >= parts.length) return E.api('backup.restoreFinish', { id: id }).then(function (x) { E.busy(btn, false); if (!x.ok) { E.toast(x.error); return; } E.toast(x.data.restored + ' tables restored from ' + String(x.data.from).slice(0, 10)); VIEWS.backup(v); });
+                btn.innerHTML = 'Restoring ' + Math.round(i / parts.length * 100) + '%';
+                var p = parts[i++]; p.id = id;
+                return E.api('backup.restorePart', p).then(function (x) { if (!x.ok) { E.busy(btn, false); E.toast(x.error + ' Nothing was changed.'); return; } return next(); });
+              };
+              return next();
+            });
+          });
+        });
       };
       var gb = function (b) { return b >= 1e9 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(0) + ' MB'; };
       var meter = function (title, used, limit, note) { var pc = limit ? Math.min(100, used / limit * 100) : 0; return '<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>' + title + '</b><div class="bar" style="margin:8px 0"><i style="width:' + pc + '%;' + (pc >= 80 ? 'background:var(--red)' : '') + '"></i></div><div class="small">' + gb(used) + ' of ' + gb(limit) + ' (' + pc.toFixed(0) + '%)' + (pc >= 80 ? ' — <b style="color:var(--red-d)">nearly full</b>' : '') + '</div>' + (note ? '<div class="small muted">' + note + '</div>' : '') + '</div>'; };

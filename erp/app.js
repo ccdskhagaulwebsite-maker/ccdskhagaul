@@ -867,7 +867,7 @@
   };
 
   /* ---------- shared with the other screen files (fees.js, students.js) ---------- */
-  window.ERP = { viewSession: viewSession, viewState: viewState, setViewSession: setViewSession, S: S, api: api, esc: esc, $: $, $$: $$, rs: rs, today: today, can: can, toast: toast, icon: icon, IC: IC, busy: busy,
+  window.ERP = { API: API, viewSession: viewSession, viewState: viewState, setViewSession: setViewSession, S: S, api: api, esc: esc, $: $, $$: $$, rs: rs, today: today, can: can, toast: toast, icon: icon, IC: IC, busy: busy,
     confirmBox: confirmBox, infoBox: infoBox, MONTHS: MONTHS, VIEWS: VIEWS, NAV: NAV, route: route, refreshBoot: refreshBoot,
     className: className, heads: heads, headBy: headBy, initials: initials, MASTER_DEFS: MASTER_DEFS };
 
