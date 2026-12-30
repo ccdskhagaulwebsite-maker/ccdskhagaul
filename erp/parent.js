@@ -14,6 +14,8 @@
 
   /* ---------- sign in ---------- */
   function login(msg) {
+    var inApp = false; try { inApp = localStorage.getItem('ccdsApp') === '1'; } catch (e) {}
+    if (inApp) { location.replace('/app/' + (msg ? '?m=' + encodeURIComponent(msg) : '')); return; }
     document.body.classList.remove('pa');
     app.innerHTML = '<div class="wrap">' + P.head('Parent app', 'Fees, attendance, homework, tests, results and notices — for all your children in one place.') +
       '<div class="card"><label>Login ID<input id="u" autocomplete="username" placeholder="Admission no. of your eldest child"></label><p class="muted small" style="margin:4px 0 0">Example: 3002 or 3002@ccdskhagaul.com</p><label>Password<input id="p" type="password" autocomplete="current-password"></label><label class="row" style="display:flex;flex-wrap:nowrap;cursor:pointer;color:var(--ink);gap:10px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="ag" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span style="font-size:13px">I have read, understood and agree to the <a href="privacy.html" style="color:var(--red)">Privacy Policy</a> and compliance towards the DPDP Act.</span></label><button class="btn primary block" id="go">Sign in</button><div id="m">' + (msg ? '<div class="pmsg">' + esc(msg) + '</div>' : '') + '</div><p class="muted small" style="margin-top:12px">Forgot your password? The school office can reset it in a minute.</p></div>' + P.foot() + '</div>';
@@ -48,23 +50,27 @@
       S.user = u; if (u.kind !== 'pa') return signOut();
       if (u.mustChange) return changePw(true);
       return call('app.home', {}).then(function (h) {
-        S.home = h; S.kids = h.children || []; S.unread = h.unread || 0;
+        S.home = h; S.kids = h.children || []; S.unread = h.unread || 0; S.wts = h.writeToSchool !== false; S.F = h.features || {}; S.wishes = h.wishes || [];
         var keep = S.kid && S.kids.filter(function (k) { return k.id === S.kid.id; })[0];
         S.kid = keep || S.kids[0] || null; shell();
       });
     }).catch(function (r) { if (r.code === 'no_session' || r.code === 'must_change') { if (r.code === 'must_change') { S.user = S.user || {}; return changePw(true); } return login(); } login(r.error); });
   }
-  var TABS = [['home', '🏠', 'Home'], ['study', '📚', 'Study'], ['tests', '📝', 'Tests'], ['results', '🏆', 'Results'], ['more', '☰', 'More']];
+  var TABS = [['home', 'home', 'Home', ''], ['study', 'book', 'Study', 'homework'], ['tests', 'test', 'Tests', 'tests'], ['results', 'trophy', 'Results', 'results'], ['more', 'grid', 'More', '']];
+  function on(f) { return !S.F || S.F[f] !== false; }
+  function greet() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
   function shell() {
-    document.body.classList.add('pa');
-    var k = S.kid;
-    app.innerHTML = '<div class="top"><div class="row sp"><div class="row"><img class="lg" src="logo.png" alt=""><div><b style="font:800 13px Montserrat,sans-serif">CCDS KHAGAUL</b><div class="sub">Parent app</div></div></div><button class="btn small" id="nt" style="background:rgba(255,255,255,.15);color:#fff;border:0">🔔' + (S.unread ? ' ' + S.unread : '') + '</button></div>' +
-      '<div class="kids">' + S.kids.map(function (c) { return '<button class="kid' + (k && c.id === k.id ? ' on' : '') + '" data-k="' + c.id + '"><i data-ph="' + (c.hasPhoto ? c.id : '') + '">' + esc(ini(c.name)) + '</i>' + esc(String(c.name).split(' ')[0]) + '</button>'; }).join('') + '</div>' +
-      (k ? '<div class="hi">' + esc(k.name) + '</div><div class="sub">' + esc(k.className) + ' · Roll ' + esc(k.rollNo) + ' · Adm. ' + esc(k.admissionNo) + (k.house ? ' · ' + esc(k.house) + ' House' : '') + '</div>' : '<div class="hi">No child linked</div><div class="sub">Please contact the school office.</div>') + '</div>' +
-      '<div class="wrap pull" id="v"></div><nav class="nav">' + TABS.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '"><span>' + t[1] + '</span>' + t[2] + '</button>'; }).join('') + '</nav>';
+    document.body.classList.add('pa', 'v2');
+    var k = S.kid, tabs = TABS.filter(function (t) { return !t[3] || on(t[3]); });
+    if (!tabs.some(function (t) { return t[0] === S.tab; })) S.tab = 'home';
+    app.innerHTML = '<header class="top"><div class="row sp"><div class="row brand"><img class="lg" src="logo.png" alt=""><div><b>CCDS KHAGAUL</b><div class="sub">' + greet() + '</div></div></div>' +
+      (on('notices') ? '<button class="bellb" id="nt" aria-label="Notices">' + P.ic('bell', 21) + (S.unread ? '<i>' + (S.unread > 99 ? '99+' : S.unread) + '</i>' : '') + '</button>' : '') + '</div>' +
+      (S.kids.length > 1 ? '<div class="kids">' + S.kids.map(function (c) { return '<button class="kid' + (k && c.id === k.id ? ' on' : '') + '" data-k="' + c.id + '"><i data-ph="' + (c.hasPhoto ? c.id : '') + '">' + esc(ini(c.name)) + '</i>' + esc(String(c.name).split(' ')[0]) + '</button>'; }).join('') + '</div>' : '') +
+      (k ? '<div class="who"><i class="av" data-ph="' + (k.hasPhoto ? k.id : '') + '">' + esc(ini(k.name)) + '</i><div><div class="hi">' + esc(k.name) + '</div><div class="sub">' + esc(k.className) + ' · Roll ' + esc(k.rollNo) + ' · Adm. ' + esc(k.admissionNo) + '</div>' + (k.house ? '<span class="house" style="--hc:' + esc(k.houseColour || '#FFD200') + '">' + esc(k.house) + ' House</span>' : '') + '</div></div>' : '<div class="hi">No child linked</div><div class="sub">Please contact the school office.</div>') + '</header>' +
+      '<div class="wrap pull" id="v"></div><nav class="nav" style="--n:' + tabs.length + '">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + P.ic(t[1], 22) + '<span>' + t[2] + '</span></button>'; }).join('') + '</nav>';
     $$('[data-k]').forEach(function (b) { b.onclick = function () { S.kid = S.kids.filter(function (c) { return c.id === b.getAttribute('data-k'); })[0]; shell(); }; });
     $$('.nav [data-t]').forEach(function (b) { b.onclick = function () { S.tab = b.getAttribute('data-t'); S.sub = null; shell(); window.scrollTo(0, 0); }; });
-    $('#nt').onclick = function () { S.tab = 'more'; S.sub = 'notices'; shell(); };
+    if ($('#nt')) $('#nt').onclick = function () { S.tab = 'more'; S.sub = 'notices'; shell(); };
     $$('[data-ph]').forEach(function (i) { var id = i.getAttribute('data-ph'); if (!id) return; photo(id).then(function (u) { if (u) { i.style.backgroundImage = 'url(' + u + ')'; i.textContent = ''; } }); });
     if (!k) return;
     ({ home: home, study: study, tests: tests, results: results, more: more })[S.tab]($('#v'));
@@ -74,29 +80,36 @@
 
   /* ---------- home ---------- */
   function home(v) {
-    var k = S.kid, d = k.dues || { total: 0 };
-    v.innerHTML = '<div class="fee"><div class="row sp"><span class="muted small">Fee due now</span>' + (d.lateFine ? '<span class="pill r">late fine ' + P.rs(d.lateFine) + '</span>' : '') + '</div><div class="big">' + P.rs((d.total || 0) + (d.lateFine || 0)) + '</div><div class="muted small">' + (d.total ? 'For ' + esc((d.months || []).join(', ')) : 'Nothing due right now — thank you!') + (d.outstanding > d.total ? ' · rest of the session ' + P.rs(d.outstanding - d.total) : '') + '</div>' +
-      (d.upi && d.upi.status === 'proof' ? '<div class="pmsg warn small" style="margin:8px 0 0">UPI payment of ' + P.rs(d.upi.amount) + ' sent — the school is checking it.</div>' : d.upi && d.upi.status === 'rejected' ? '<div class="pmsg bad small" style="margin:8px 0 0">UPI payment of ' + P.rs(d.upi.amount) + ' was not accepted: ' + esc(d.upi.reason) + '. Please pay again or contact the office.</div>' : d.upi && d.upi.status === 'paid' && d.upi.receipts ? '<div class="pmsg ok small" style="margin:8px 0 0">UPI payment of ' + P.rs(d.upi.amount) + ' accepted · receipt ' + esc(d.upi.receipts) + '</div>' : '') +
-      (d.total || d.outstanding ? '<button class="btn primary block" id="pay" style="background:#FFD200;color:#1A1414;border-color:#FFD200">' + (d.total ? 'Pay online' : 'Pay in advance') + '</button>' : '') + '</div>' +
-      '<div class="tiles"><button class="tl" data-go="more:att"><b id="atp">…</b>Attendance</button><button class="tl" data-go="study"><b>📚</b>Homework</button><button class="tl" data-go="more:tt"><b>🗓️</b>Timetable</button><button class="tl" data-go="more:bus"><b>🚌</b>Bus</button></div>' +
-      '<div id="olc"></div><div class="card"><div class="row sp"><h2 style="margin:0">Notices</h2><a href="#" id="alln" class="small" style="color:var(--red)">See all</a></div><div id="nl" class="muted small">Loading…</div></div>' +
-      '<div class="card"><h2>Coming up</h2><div id="cu" class="muted small">Loading…</div></div>';
+    var k = S.kid, d = k.dues || { total: 0 }, due = (d.total || 0) + (d.lateFine || 0);
+    var wish = (S.wishes || []).filter(function (w) { return !w.studentId || w.studentId === k.id || w.kind !== 'student'; });
+    var Q = [['more:att', 'check', 'Attendance', 'attendance', 'g'], ['study', 'book', 'Homework', 'homework', 'r'], ['more:tt', 'table', 'Timetable', 'timetable', 'b'], ['results', 'trophy', 'Results', 'results', 'y'],
+      ['more:fees', 'card', 'Fees', 'feeSummary', 'p'], ['more:cal', 'cal', 'Calendar', 'calendar', 't'], ['more:bus', 'bus', 'Bus', 'bus', 'o'], ['more:photos', 'photo', 'Photos', 'photos', 'k'],
+      ['more:online', 'video', 'Online class', 'online', 'b'], ['more:lib', 'lib', 'Library', 'library', 'g'], ['more:req', 'mail', 'Write to School', 'writeToSchool', 'r'], ['tests', 'test', 'Tests', 'tests', 'p']].filter(function (q) { return on(q[3]); }).slice(0, 8);
+    v.innerHTML = (wish.length ? wish.map(function (w) { return '<div class="wish ' + (w.kind === 'anniversary' ? 'ann' : '') + '"><div class="conf" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="wem">' + ({ student: '🎂', father: '🎂', mother: '🎂', anniversary: '💐' }[w.kind] || '🎉') + '</div><div><div class="wt">' + ({ student: 'Happy Birthday!', father: 'Happy Birthday!', mother: 'Happy Birthday!', anniversary: 'Happy Anniversary!' }[w.kind] || 'Best wishes!') + '</div><div class="wx">' + esc(w.text) + '</div></div></div>'; }).join('') : '') +
+      (on('fees') ? '<div class="fee"><div class="row sp"><span class="fl">' + P.ic('rupee', 16) + ' Fee due now</span>' + (d.lateFine ? '<span class="pill r">incl. late fine ' + P.rs(d.lateFine) + '</span>' : (due ? '' : '<span class="pill g">All clear</span>')) + '</div><div class="big">' + P.rs(due) + '</div><div class="fsub">' + (d.total ? 'For ' + esc((d.months || []).join(', ')) : 'Nothing due right now — thank you!') + (d.outstanding > d.total ? '<br>Rest of the session ' + P.rs(d.outstanding - d.total) : '') + '</div>' +
+        (d.upi && d.upi.status === 'proof' ? '<div class="pmsg warn small" style="margin:10px 0 0">UPI payment of ' + P.rs(d.upi.amount) + ' sent — the school is checking it.</div>' : d.upi && d.upi.status === 'rejected' ? '<div class="pmsg bad small" style="margin:10px 0 0">UPI payment of ' + P.rs(d.upi.amount) + ' was not accepted: ' + esc(d.upi.reason) + '. Please pay again or contact the office.</div>' : d.upi && d.upi.status === 'paid' && d.upi.receipts ? '<div class="pmsg ok small" style="margin:10px 0 0">UPI payment of ' + P.rs(d.upi.amount) + ' accepted · receipt ' + esc(d.upi.receipts) + '</div>' : '') +
+        '<div class="fbtns">' + (on('payOnline') && (d.total || d.outstanding) ? '<button class="btn gold" id="pay">' + (d.total ? 'Pay now' : 'Pay in advance') + '</button>' : '') + (on('feeSummary') ? '<button class="btn ghostw" data-go="more:fees">Fee summary</button>' : '') + '</div></div>' : '') +
+      '<div class="qgrid">' + Q.map(function (q) { return '<button class="q ' + q[4] + '" data-go="' + q[0] + '"><span class="qi">' + P.ic(q[1], 24) + '</span>' + q[2] + (q[3] === 'attendance' ? '<b id="atp">…</b>' : '') + '</button>'; }).join('') + '</div>' +
+      '<div id="olc"></div>' +
+      (on('notices') ? '<div class="card"><div class="row sp"><h2 class="h">' + P.ic('bell', 18) + ' Notices</h2><a href="#" id="alln" class="lnk">See all ›</a></div><div id="nl" class="muted small">Loading…</div></div>' : '') +
+      '<div class="card"><h2 class="h">' + P.ic('cal', 18) + ' Coming up</h2><div id="cu" class="muted small">Loading…</div></div>';
     if ($('#pay')) $('#pay').onclick = function () { var b = this; P.busy(b, true); call('app.payLink', { studentId: k.id }).then(function (r) { location.href = 'pay.html?t=' + encodeURIComponent(r.t); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };
-    call('app.online', { studentId: k.id }).then(function (l) { var t = l.filter(function (o) { return o.date === P.today() && o.status !== 'held'; }).sort(function (a, b) { return a.start.localeCompare(b.start); }); if (!t.length || !$('#olc')) return;
+    (on('online') ? call('app.online', { studentId: k.id }) : Promise.resolve([])).then(function (l) { var t = l.filter(function (o) { return o.date === P.today() && o.status !== 'held'; }).sort(function (a, b) { return a.start.localeCompare(b.start); }); if (!t.length || !$('#olc')) return;
       $('#olc').innerHTML = '<div class="card" style="border:2px solid #1a73e8"><h2>💻 Online class today</h2>' + t.map(onlineRow).join('') + '</div>'; wireJoin($('#olc'), k); }).catch(function () {});
     $$('[data-go]').forEach(function (b) { b.onclick = function () { var x = b.getAttribute('data-go').split(':'); S.tab = x[0]; S.sub = x[1] || null; shell(); }; });
-    $('#alln').onclick = function (e) { e.preventDefault(); S.tab = 'more'; S.sub = 'notices'; shell(); };
-    call('app.attendance', { studentId: k.id }).then(function (a) { $('#atp').textContent = a.pct == null ? '—' : Math.round(a.pct) + '%'; }).catch(function () { $('#atp').textContent = '—'; });
-    call('inbox.list', {}).then(function (l) { $('#nl').innerHTML = l.slice(0, 3).map(noticeRow).join('') || 'No notices yet.'; wireNotices($('#nl'), l); }).catch(function () { $('#nl').textContent = ''; });
-    Promise.all([call('app.results', { studentId: k.id }).catch(function () { return { papers: [] }; }), call('calendar.view', {}).catch(function () { return { coming: [] }; })]).then(function (x) {
+    if ($('#alln')) $('#alln').onclick = function (e) { e.preventDefault(); S.tab = 'more'; S.sub = 'notices'; shell(); };
+    if ($('#atp')) call('app.attendance', { studentId: k.id }).then(function (a) { $('#atp').textContent = a.pct == null ? '' : Math.round(a.pct) + '%'; }).catch(function () { $('#atp').textContent = ''; });
+    if ($('#nl')) call('inbox.list', {}).then(function (l) { $('#nl').innerHTML = l.slice(0, 3).map(noticeRow).join('') || 'No notices yet.'; wireNotices($('#nl'), l); }).catch(function () { $('#nl').textContent = ''; });
+    Promise.all([(on('results') ? call('app.results', { studentId: k.id }) : Promise.resolve({ papers: [] })).catch(function () { return { papers: [] }; }), (on('calendar') ? call('calendar.view', {}) : Promise.resolve({ coming: [] })).catch(function () { return { coming: [] }; })]).then(function (x) {
       var papers = (x[0].papers || []).filter(function (p) { return !p.done; }).slice(0, 4).map(function (p) { return '<div class="item"><span>📝 <b>' + esc(p.subject) + '</b> — ' + esc(p.exam) + (p.tomorrow ? ' <span class="pill y">tomorrow</span>' : '') + '</span><span class="amt muted small">' + P.d(p.date) + '</span></div>'; });
       var ev = (x[1].coming || []).slice(0, 5).map(function (e) { return '<div class="item"><span>' + (e.type === 'Holiday' ? '🔴' : e.type === 'Exam' ? '🟢' : e.type === 'PTM' ? '🟣' : '🔵') + ' ' + esc(e.title) + '</span><span class="amt muted small">' + P.d(e.from) + (e.to && e.to !== e.from ? ' – ' + P.d(e.to) : '') + '</span></div>'; });
       $('#cu').innerHTML = papers.concat(ev).join('') || 'Nothing coming up.';
     });
   }
-  function noticeRow(n) { return '<div class="item" style="cursor:pointer" data-n="' + n.id + '"><span>' + (n.readAt ? '' : '<span class="pill r" style="margin-right:6px">new</span>') + '<b>' + esc(n.title) + '</b><br><span class="muted small">' + esc(String(n.text || '').slice(0, 80)) + '</span></span><span class="amt muted small">' + P.d(n.at) + '</span></div>'; }
+  function noticeRow(n) { var t = String(n.title || ''), ic = /fee|paid|receipt|pay/i.test(t) ? ['rupee', 'g'] : /homework|notes/i.test(t) ? ['book', 'r'] : /birthday|anniversar|wish/i.test(t) ? ['gift', 'y'] : /absent|late|attendance/i.test(t) ? ['check', 'o'] : /exam|result|report|test/i.test(t) ? ['trophy', 'p'] : ['bell', 'b'];
+    return '<div class="nrow' + (n.readAt ? '' : ' unread') + '" data-n="' + n.id + '"><span class="ni ' + ic[1] + '">' + P.ic(ic[0], 18) + '</span><div class="nb"><div class="row sp"><b>' + esc(t) + '</b><span class="muted small">' + P.d(n.at) + '</span></div><div class="muted small nt">' + esc(String(n.text || '').slice(0, 110)) + '</div></div></div>'; }
   function wireNotices(el, list) { $$('[data-n]', el).forEach(function (r) { r.onclick = function () { openNotice(list.filter(function (x) { return x.id === r.getAttribute('data-n'); })[0]); }; }); }
-  function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
+  function md(t) { return P.md(t); }
   function openNotice(n) {
     if (!n.readAt) { call('inbox.read', { id: n.id }).catch(function () {}); n.readAt = 'now'; S.unread = Math.max(0, S.unread - 1); }
     var v = $('#v'), x = n.notice;
@@ -228,12 +241,14 @@
   /* ---------- results ---------- */
   function results(v) {
     var k = S.kid; v.innerHTML = '<div class="card muted">Loading…</div>';
-    call('app.results', { studentId: k.id }).then(function (d) {
+    Promise.all([call('app.results', { studentId: k.id }), call('app.classTests', { studentId: k.id }).catch(function () { return []; })]).then(function (x) { var d = x[0], ct = x[1];
       var up = (d.papers || []).filter(function (p) { return !p.done; }), byExam = {};
       up.forEach(function (p) { (byExam[p.exam] = byExam[p.exam] || []).push(p); });
-      v.innerHTML = '<div class="card"><h2>Report cards</h2>' + (['T1', 'T2'].map(function (t) { var on = (d.released || []).indexOf(t) >= 0; return '<div class="item"><span><b>' + (t === 'T1' ? 'Term 1' : 'Final (Term 1 + Term 2)') + '</b><br><span class="muted small">' + (on ? 'Ready' : 'Not released yet') + '</span></span>' + (on ? '<button class="btn small primary" data-rc="' + t + '" style="margin-left:auto">Open</button>' : '<span class="amt muted">—</span>') + '</div>'; }).join('')) + '</div>' +
+      var ctH = ct.length ? '<div class="card"><div class="row sp"><h2 class="h">' + P.ic('test', 18) + ' Class tests</h2><span class="muted small">' + ct.length + '</span></div>' + ct.slice(0, S.ctAll ? 200 : 6).map(function (t) { var ab = t.mine === 'AB', cls = ab ? 'ab' : t.pct >= 75 ? 'hi' : t.pct >= 40 ? 'mid' : 'lo'; return '<div class="ctl"><div class="sc ' + cls + '">' + (ab ? 'AB' : esc(t.mine)) + '<small>/ ' + t.maxMarks + '</small></div><div style="flex:1;min-width:0"><b>' + esc(t.subject) + ' — ' + esc(t.title) + '</b><div class="muted small">' + esc(t.kind) + ' · ' + P.d(t.date) + (t.highest != null ? ' · class highest ' + t.highest + ' · average ' + t.average : '') + '</div>' + (ab ? '' : '<div class="bar"><i style="width:' + Math.max(3, t.pct || 0) + '%"></i></div>') + '</div></div>'; }).join('') + (ct.length > 6 && !S.ctAll ? '<button class="btn block" id="cta" style="margin-top:8px">Show all ' + ct.length + '</button>' : '') + '</div>' : '';
+      v.innerHTML = ctH + '<div class="card"><h2>Report cards</h2>' + (['T1', 'T2'].map(function (t) { var on = (d.released || []).indexOf(t) >= 0; return '<div class="item"><span><b>' + (t === 'T1' ? 'Term 1' : 'Final (Term 1 + Term 2)') + '</b><br><span class="muted small">' + (on ? 'Ready' : 'Not released yet') + '</span></span>' + (on ? '<button class="btn small primary" data-rc="' + t + '" style="margin-left:auto">Open</button>' : '<span class="amt muted">—</span>') + '</div>'; }).join('')) + '</div>' +
         Object.keys(byExam).map(function (e) { return '<div class="card"><h2>' + esc(e) + '</h2>' + byExam[e].map(function (p) { return '<div class="item"><span><b>' + esc(p.subject) + '</b>' + (p.tomorrow ? ' <span class="pill y">tomorrow</span>' : '') + '</span><span class="amt">' + P.d(p.date) + ' · ' + new Date(p.date).toLocaleDateString('en-IN', { weekday: 'short' }) + '</span></div>'; }).join('') + '</div>'; }).join('');
       $$('[data-rc]', v).forEach(function (b) { b.onclick = function () { card(b.getAttribute('data-rc')); }; });
+      if ($('#cta', v)) $('#cta', v).onclick = function () { S.ctAll = true; results(v); };
     }).catch(function (r) { fail(v, r); });
   }
   function card(term) {
@@ -252,30 +267,73 @@
 
   function onlineRow(o) { var today = o.date === P.today(); return '<div class="item"><span style="font-size:20px">' + (o.platform === 'Zoom' ? '🎥' : '💻') + '</span><div style="flex:1"><b>' + esc(o.subject) + ' · ' + esc(o.start) + (o.end ? '–' + esc(o.end) : '') + '</b><div class="muted small">' + (today ? 'Today' : P.d(o.date)) + ' · ' + esc(o.platform) + ' · ' + esc(o.teacher) + (o.joinedAt ? ' · joined ✓' : '') + '</div></div>' + (today && o.status !== 'held' ? '<button class="btn small primary" data-join="' + o.id + '">Join</button>' : (o.recording ? '<a class="btn small" target="_blank" rel="noopener" href="' + esc(o.recording) + '">Recording</a>' : '')) + '</div>'; }
   function wireJoin(root, k) { $$('[data-join]', root).forEach(function (b) { b.onclick = function () { var w = window.open('', '_blank'); P.busy(b, true); call('app.join', { studentId: k.id, id: b.getAttribute('data-join') }).then(function (r) { P.busy(b, false); if (w) w.location.href = r.url; else location.href = r.url; }).catch(function (r) { P.busy(b, false); if (w) w.close(); toast(r.error); }); }; }); }
+  /** One receipt: view, and print / save as PDF. */
+  function showReceipt(id) {
+    call('app.receipt', { id: id }).then(function (r) {
+      var sc = r.school || {}, py = r.payer || {};
+      var doc = '<div class="rcpt"><div class="rh"><img src="logo.png" alt=""><div><b>CHRIST CHURCH DIOCESAN SCHOOL,<br>KHAGAUL</b><span>Fee receipt · Session ' + esc(r.session || '') + '</span></div></div>' +
+        '<div class="row sp small"><span>Receipt <b>' + esc((r.series === 'TRANSPORT' ? 'T-' : 'S-') + r.no) + '</b></span><span>' + P.d(r.date) + '</span></div>' +
+        '<div class="small" style="margin:6px 0"><b>' + esc(py.name || '') + '</b> · Adm. ' + esc(py.admissionNo || '') + ' · ' + esc(py.className || '') + '</div>' +
+        '<table class="t"><tr><th>Head</th><th style="text-align:right">Amount</th></tr>' + (r.lines || []).map(function (l) { return '<tr><td>' + esc(l.name) + (l.months && l.months.length ? ' <span class="muted small">(' + esc(l.months.join(', ')) + ')</span>' : '') + '</td><td style="text-align:right">' + P.rs(l.net) + '</td></tr>'; }).join('') + '<tr><th>Total</th><th style="text-align:right">' + P.rs(r.total) + '</th></tr></table>' +
+        '<div class="small muted" style="margin-top:6px">' + esc(r.words || '') + '<br>Paid by ' + esc((r.modes || []).map(function (m) { return m.mode; }).join(' + ') || r.payMode || '') + '</div></div>';
+      var o = document.createElement('div'); o.className = 'lbox rbox'; o.innerHTML = '<div class="card" style="max-width:420px;width:100%;max-height:90vh;overflow:auto">' + doc + '<div class="row" style="margin-top:10px"><button class="btn primary" id="rp">Print / Save PDF</button><button class="btn" id="rx">Close</button></div></div>';
+      document.body.appendChild(o);
+      o.querySelector('#rx').onclick = function () { o.remove(); };
+      o.querySelector('#rp').onclick = function () { var w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to print'); return; } w.document.write('<!doctype html><html><head><base href="' + location.origin + '/erp/"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="parent.css"><title>Receipt</title></head><body style="background:#fff;padding:16px">' + doc + '<script>setTimeout(function(){print()},400)<\/script></body></html>'); w.document.close(); };
+    }).catch(function (r) { toast(r.error); });
+  }
   /* ---------- more ---------- */
-  var MORE = [['notices', '🔔', 'Notices'], ['photos', '📸', 'Event photos'], ['online', '💻', 'Online classes'], ['att', '✅', 'Attendance'], ['tt', '🗓️', 'Timetable'], ['cal', '📅', 'School calendar'], ['bus', '🚌', 'Bus'], ['lib', '📖', 'Library books'], ['req', '💬', 'Requests to the school'], ['pw', '🔑', 'Change password']];
+  var MORE = [['fees', 'card', 'Fee summary & receipts', 'feeSummary'], ['notices', 'bell', 'Notices', 'notices'], ['att', 'check', 'Attendance', 'attendance'], ['tt', 'table', 'Timetable', 'timetable'], ['cal', 'cal', 'School calendar', 'calendar'], ['online', 'video', 'Online classes', 'online'], ['photos', 'photo', 'Event photos', 'photos'], ['bus', 'bus', 'Bus', 'bus'], ['lib', 'lib', 'Library books', 'library'], ['req', 'mail', 'Write to School', 'writeToSchool'], ['pw', 'key', 'Change password', '']];
   function more(v) {
     var sub = S.sub;
     if (!sub) {
-      v.innerHTML = '<div class="card">' + MORE.map(function (m) { return '<div class="item" style="cursor:pointer" data-m="' + m[0] + '"><span style="font-size:20px">' + m[1] + '</span><b>' + m[2] + '</b><span class="amt muted">›</span></div>'; }).join('') + '</div><div class="card"><a class="item" href="privacy.html" style="color:inherit;text-decoration:none"><span style="font-size:20px">🛡️</span><b>Privacy Policy</b><span class="amt muted">›</span></a><div class="item" style="cursor:pointer" id="so"><span style="font-size:20px">↩</span><b>Sign out</b></div></div>';
+      v.innerHTML = '<div class="card menu">' + MORE.filter(function (m) { return !m[3] || on(m[3]); }).map(function (m, i) { return '<div class="mi" data-m="' + m[0] + '"><span class="ni ' + 'grbyopktg'.charAt(i % 9) + '">' + P.ic(m[1], 19) + '</span><b>' + m[2] + '</b>' + P.ic('chev', 18) + '</div>'; }).join('') + '</div><div class="card menu"><a class="mi" href="privacy.html"><span class="ni b">' + P.ic('shield', 19) + '</span><b>Privacy Policy</b>' + P.ic('chev', 18) + '</a><div class="mi" id="so"><span class="ni r">' + P.ic('out', 19) + '</span><b>Sign out</b></div></div><p class="muted small" style="text-align:center;margin:14px 0 0">CHRIST CHURCH DIOCESAN SCHOOL, KHAGAUL</p>';
       $$('[data-m]', v).forEach(function (r) { r.onclick = function () { S.sub = r.getAttribute('data-m'); shell(); }; });
       $('#so').onclick = function () { if (confirm('Sign out of the parent app?')) signOut(); };
       return;
     }
     if (sub === 'pw') return changePw(false);
-    var back = '<button class="btn small" id="bk">← More</button>';
+    var back = '<button class="backb" id="bk">‹ More</button>';
     v.innerHTML = '<div class="card">' + back + '<div id="mb" style="margin-top:10px" class="muted">Loading…</div></div>';
     $('#bk').onclick = function () { S.sub = null; shell(); };
     var mb = $('#mb'), k = S.kid;
-    if (sub === 'notices') call('inbox.list', {}).then(function (l) { mb.className = ''; mb.innerHTML = '<h2>Notices</h2>' + (l.map(noticeRow).join('') || '<p class="muted">No notices yet.</p>'); wireNotices(mb, l); }).catch(function (r) { fail(mb, r); });
-    if (sub === 'att') { var month = S.attMonth || P.today().slice(0, 7); call('app.attendance', { studentId: k.id, month: month }).then(function (a) {
-      mb.className = ''; var first = new Date(month + '-01T00:00:00'), pad = (first.getDay() + 6) % 7, by = {}; a.days.forEach(function (x) { by[x.date] = x.mark; });
-      var cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(function (x) { return '<div class="h">' + x + '</div>'; }); for (var i = 0; i < pad; i++) cells.push('<div class="h"></div>');
-      for (var dd = 1; dd <= a.monthDays; dd++) { var iso = month + '-' + ('0' + dd).slice(-2), m = by[iso]; cells.push('<div class="' + (m || '') + '">' + dd + '</div>'); }
-      mb.innerHTML = '<h2>Attendance</h2><div class="tiles" style="grid-template-columns:repeat(3,1fr)"><div class="tl"><b>' + (a.pct == null ? '—' : a.pct + '%') + '</b>This session</div><div class="tl"><b>' + a.session.absent + '</b>Absent days</div><div class="tl"><b>' + a.session.late + '</b>Late</div></div><div class="row sp" style="margin-top:12px"><button class="btn small" id="pm">‹</button><b>' + new Date(month + '-01').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + '</b><button class="btn small" id="nm">›</button></div><div class="cal">' + cells.join('') + '</div><p class="muted small">Green present · red absent · blue on leave · yellow late. Blank = holiday or not marked.</p>';
+    if (sub === 'notices') call('inbox.list', {}).then(function (l) { mb.className = ''; mb.innerHTML = '<div class="row sp"><h2 style="margin:0">Notices</h2>' + (l.some(function (x) { return !x.readAt; }) ? '<button class="btn small" id="mar">✓ Mark all read</button>' : '') + '</div>' + (l.map(noticeRow).join('') || '<p class="muted">No notices yet.</p>'); wireNotices(mb, l); if ($('#mar')) $('#mar').onclick = function () { var b = this; P.busy(b, true); call('inbox.readAll', {}).then(function () { S.unread = 0; toast('All marked read'); more(v); var bd = $('#nt b'); if (bd) bd.remove(); }).catch(function (r) { P.busy(b, false); toast(r.error); }); }; }).catch(function (r) { fail(mb, r); });
+    if (sub === 'att') { var month = S.attMonth || P.today().slice(0, 7), at = S.attTab || 'cal'; call('app.attendanceMonth', { studentId: k.id, month: month }).then(function (a) {
+      mb.className = ''; var mc = a.monthCount, mname = new Date(month + '-01').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      var head = '<h2>Attendance</h2><div class="row sp"><button class="btn small" id="pm">‹</button><b>' + mname + '</b><button class="btn small" id="nm">›</button></div>' +
+        '<div class="seg" style="margin:10px 0"><button data-at="cal" class="' + (at === 'cal' ? 'on' : '') + '">Calendar</button><button data-at="graph" class="' + (at === 'graph' ? 'on' : '') + '">Graph</button><button data-at="hol" class="' + (at === 'hol' ? 'on' : '') + '">Holidays</button></div>';
+      var body = '';
+      if (at === 'cal') {
+        var first = new Date(month + '-01T00:00:00'), pad = (first.getDay() + 6) % 7, by = {}, hd = {};
+        a.days.forEach(function (x) { by[x.date] = x.mark; });
+        a.holidays.forEach(function (h) { for (var x = new Date(h.from + 'T12:00:00'); x <= new Date(h.to + 'T12:00:00'); x.setDate(x.getDate() + 1)) hd[x.toISOString().slice(0, 10)] = 1; });
+        var cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(function (x) { return '<div class="h">' + x + '</div>'; }); for (var i = 0; i < pad; i++) cells.push('<div class="h"></div>');
+        for (var dd = 1; dd <= a.monthDays; dd++) { var iso = month + '-' + ('0' + dd).slice(-2), m = by[iso]; cells.push('<div class="' + (m || (hd[iso] ? 'H' : '')) + (iso === P.today() ? ' td' : '') + '">' + dd + '</div>'); }
+        body = '<div class="cal">' + cells.join('') + '</div><div class="row small muted" style="gap:10px;margin-top:8px;flex-wrap:wrap"><span><i class="lg P"></i>Present</span><span><i class="lg A"></i>Absent</span><span><i class="lg L"></i>Leave</span><span><i class="lg T"></i>Late</span><span><i class="lg H"></i>Holiday</span></div>' +
+          '<div class="row sp" style="margin-top:14px"><h2 style="margin:0">This month</h2><span class="pill b">' + (mc.pct == null ? '—' : mc.pct + '%') + '</span></div><div class="atg"><div class="P"><span>Present</span><b>' + mc.present + '</b></div><div class="A"><span>Absent</span><b>' + mc.absent + '</b></div><div class="L"><span>Leave</span><b>' + mc.leave + '</b></div><div class="H"><span>Holiday</span><b>' + mc.holidays + '</b></div></div>' +
+          '<p class="muted small">Whole session so far: ' + (a.pct == null ? '—' : a.pct + '%') + ' present · ' + a.session.absent + ' absent · ' + a.session.late + ' late</p>';
+      } else if (at === 'graph') {
+        var ring = function (pct, col, label, txt) { var r = 40, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct || 0)); return '<div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="' + r + '" fill="none" stroke="#eee5df" stroke-width="11"/><circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="11" stroke-dasharray="' + (c * p / 100) + ' ' + c + '" transform="rotate(-90 50 50)" stroke-linecap="round"/><text x="50" y="55" text-anchor="middle" font-size="16" font-weight="800" fill="#1A1414">' + txt + '</text></svg><b>' + label + '</b></div>'; };
+        var tot = mc.marked || 0, pc = function (n) { return tot ? Math.round(n / tot * 1000) / 10 : 0; };
+        body = '<div class="rings">' + ring(pc(mc.present), '#1d8a4a', 'Present', pc(mc.present) + '%') + ring(pc(mc.absent), '#d0262d', 'Absent', pc(mc.absent) + '%') + ring(pc(mc.leave), '#e0901b', 'Leave', pc(mc.leave) + '%') + ring(mc.holidays ? 100 * mc.holidays / a.monthDays : 0, '#2f6fd6', 'Holidays', String(mc.holidays)) + '</div><p class="muted small">Out of ' + tot + ' school day' + (tot === 1 ? '' : 's') + ' marked this month.</p>';
+      } else {
+        body = (a.holidays.map(function (h) { var d0 = new Date(h.from + 'T12:00:00'); return '<div class="item"><div class="hd"><span>' + d0.toLocaleDateString('en-IN', { month: 'short' }) + '</span><b>' + d0.getDate() + '</b></div><div style="flex:1"><b>' + esc(h.weekly ? d0.toLocaleDateString('en-IN', { weekday: 'long' }) : h.title) + '</b><div class="muted small">' + (h.weekly ? 'Weekly off' : (h.to !== h.from ? 'till ' + P.d(h.to) : 'Holiday')) + '</div></div></div>'; }).join('') || '<p class="muted">No holidays this month.</p>');
+      }
+      mb.innerHTML = head + body;
+      $$('[data-at]', mb).forEach(function (b) { b.onclick = function () { S.attTab = b.getAttribute('data-at'); more(v); }; });
       var mv = function (n) { var d0 = new Date(month + '-01T00:00:00'); d0.setMonth(d0.getMonth() + n); S.attMonth = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2); more(v); };
       $('#pm').onclick = function () { mv(-1); }; $('#nm').onclick = function () { mv(1); };
     }).catch(function (r) { fail(mb, r); }); }
+    if (sub === 'fees') call('app.feeSummary', { studentId: k.id }).then(function (f) {
+      mb.className = ''; var ft = S.feeTab || 'sum', T = f.totals, M = { Apr: 'APRIL', May: 'MAY', Jun: 'JUNE', Jul: 'JULY', Aug: 'AUGUST', Sep: 'SEPTEMBER', Oct: 'OCTOBER', Nov: 'NOVEMBER', Dec: 'DECEMBER', Jan: 'JANUARY', Feb: 'FEBRUARY', Mar: 'MARCH' };
+      var eq = function (a, b, c, big) { return '<div class="feq' + (big ? ' big' : '') + '"><div class="d"><span>' + (big ? 'Due' : 'Total') + '</span><b>' + P.rs(a) + '</b></div><i>−</i><div class="p"><span>Paid</span><b>' + P.rs(b) + '</b></div><i>=</i><div class="' + (c > 0 ? 'r' : 'g') + '"><span>Balance</span><b>' + P.rs(c) + '</b></div></div>'; };
+      var html = '<h2>Fees · ' + esc(f.session) + '</h2><div class="seg" style="margin-bottom:10px"><button data-ft="sum" class="' + (ft === 'sum' ? 'on' : '') + '">Month-wise</button><button data-ft="rec" class="' + (ft === 'rec' ? 'on' : '') + '">Receipts (' + f.receipts.length + ')</button></div>';
+      if (ft === 'sum') html += eq(T.yearly, T.paid, T.balance, true) + (T.lateFine ? '<p class="small" style="color:#8f1016;margin:6px 0 0">Late fine now: ' + P.rs(T.lateFine) + ' (added when you pay)</p>' : '') + f.months.map(function (m) { return '<div class="fmon ' + m.status + '"><div class="row sp fmh"><b>' + (M[m.month] || m.month) + '</b><span class="pill ' + ({ paid: 'g', part: 'y', due: 'r', upcoming: '' }[m.status] || '') + '">' + ({ paid: 'Paid', part: 'Part paid', due: 'Due', upcoming: 'Upcoming' }[m.status] || '') + '</span></div>' + m.heads.map(function (h) { return '<div class="row sp small"><span>' + esc(h.head) + '</span><span>' + P.rs(h.amount) + '</span></div>'; }).join('') + eq(m.due, m.paid, m.balance) + '</div>'; }).join('');
+      else html += (f.receipts.map(function (r) { return '<div class="item" style="cursor:pointer" data-rc="' + r.id + '"><div style="flex:1"><b>' + esc(r.label) + '</b><div class="muted small">' + P.d(r.date) + ' · ' + esc(r.mode) + '</div></div><b style="color:#1d6b3a">' + P.rs(r.amount) + '</b><span class="muted">›</span></div>'; }).join('') || '<p class="muted">No receipt yet this session.</p>');
+      mb.innerHTML = html;
+      $$('[data-ft]', mb).forEach(function (b) { b.onclick = function () { S.feeTab = b.getAttribute('data-ft'); more(v); }; });
+      $$('[data-rc]', mb).forEach(function (r) { r.onclick = function () { showReceipt(r.getAttribute('data-rc')); }; });
+    }).catch(function (r) { fail(mb, r); });
     if (sub === 'tt') call('app.timetable', { studentId: k.id }).then(function (t) {
       mb.className = ''; if (!t.published) { mb.innerHTML = '<h2>Timetable</h2><p class="muted">The school has not published the timetable yet.</p>'; return; }
       var names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], today = (new Date().getDay() + 6) % 7;
@@ -301,7 +359,7 @@
     }).catch(function (r) { fail(mb, r); });
     if (sub === 'req') call('app.requests', { studentId: k.id }).then(function (l) {
       mb.className = '';
-      mb.innerHTML = '<h2>Requests to the school</h2><p class="muted small">Fees, bus, certificates, studies or anything else. It goes straight to the right person; if not answered in 2 days it goes to the VP / Principal.</p><label>About<select id="rk"><option>Fees</option><option>Transport</option><option>Academics</option><option>Certificate</option><option>Admission</option><option>Other</option></select></label><label>Short title<input id="rsj" maxlength="100"></label><label>Message<textarea id="rm" rows="4" maxlength="1500"></textarea></label><button class="btn primary block" id="rg">Send to the school</button>' +
+      mb.innerHTML = '<h2>Write to School</h2><p class="muted small">Fees, bus, certificates, studies or anything else. It goes straight to the right person; if not answered in 2 days it goes to the VP / Principal.</p><label>About<select id="rk"><option>Fees</option><option>Transport</option><option>Academics</option><option>Certificate</option><option>Admission</option><option>Other</option></select></label><label>Short title<input id="rsj" maxlength="100"></label><label>Message<textarea id="rm" rows="4" maxlength="1500"></textarea></label><button class="btn primary block" id="rg">Send to the school</button>' +
         l.map(function (r) { return '<div class="card" style="box-shadow:none;border:1px solid #eee5df"><div class="row sp"><b>' + esc(r.no) + ' · ' + esc(r.subject) + '</b><span class="pill ' + (r.status === 'closed' ? 'g' : r.status === 'answered' ? 'b' : 'y') + '">' + esc({ open: 'Waiting', answered: 'Answered', closed: 'Closed' }[r.status] || r.status) + '</span></div><div class="muted small">' + esc(r.kind) + ' · with ' + esc(r.with || '') + '</div>' + (r.messages || []).map(function (m) { return '<div class="bub ' + (m.from === 'parent' ? 'me' : 'them') + '">' + esc(m.text) + '<div class="muted small">' + (m.from === 'parent' ? 'You' : esc(m.byName || 'School')) + ' · ' + P.d(m.at) + '</div></div>'; }).join('') +
           (r.status === 'closed' && !r.rating ? '<div class="row">How was the reply? ' + [1, 2, 3, 4, 5].map(function (n) { return '<button class="btn small" data-rate="' + r.id + '" data-v="' + n + '">' + n + '★</button>'; }).join('') + '</div>' : r.rating ? '<div class="small">You rated ' + r.rating + '★</div>' : '') + '</div>'; }).join('');
       $('#rg').onclick = function () { var b = this; if (!$('#rm').value.trim()) return; P.busy(b, true); call('requests.raise', { studentId: k.id, kind: $('#rk').value, subject: $('#rsj').value || $('#rk').value, message: $('#rm').value }).then(function () { toast('Sent to the school'); more(v); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };

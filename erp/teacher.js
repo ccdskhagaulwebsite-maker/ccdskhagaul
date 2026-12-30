@@ -9,10 +9,12 @@
   function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('on'); }, 2600); }
   function call(a, d) { return P.call(a, d, S.token).catch(function (r) { if (r.code === 'no_session') signOut(); throw r; }); }
   function fail(el, r) { el.innerHTML = '<div class="pmsg bad">' + esc(r.error || 'Something went wrong.') + '</div>'; }
-  function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
+  function md(t) { return P.md(t); }
   function signOut() { if (S.token) P.call('auth.logout', {}, S.token).catch(function () {}); keep(''); S.user = null; login(); }
 
   function login(msg) {
+    var inApp = false; try { inApp = localStorage.getItem('ccdsApp') === '1'; } catch (e) {}
+    if (inApp) { location.replace('/app/' + (msg ? '?m=' + encodeURIComponent(msg) : '')); return; }
     document.body.classList.remove('pa');
     app.innerHTML = '<div class="wrap">' + P.head('Teacher app', 'Attendance, homework, marks and your timetable — on your phone.') +
       '<div class="card"><label>Username<input id="u" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><label class="row" style="display:flex;flex-wrap:nowrap;cursor:pointer;color:var(--ink);gap:10px;align-items:flex-start"><input type="checkbox" id="ag" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span style="font-size:13px">I have read, understood and agree to the <a href="privacy.html" style="color:var(--red)">Privacy Policy</a> and compliance towards the DPDP Act, including the <a href="privacy.html#duties" style="color:var(--red)">duties of every ERP user</a>.</span></label><button class="btn primary block" id="go">Sign in</button><div id="m">' + (msg ? '<div class="pmsg">' + esc(msg) + '</div>' : '') + '</div></div>' + P.foot() + '</div>';
@@ -38,16 +40,21 @@
     call('auth.me', {}).then(function (u) {
       S.user = u; if (u.kind === 'pa') return signOut();
       if (u.mustChange) return changePw(true);
-      return call('exams.mine', {}).catch(function () { return []; }).then(function (m) { S.classes = m; shell(); });
+      return Promise.all([call('exams.mine', {}).catch(function () { return []; }), call('app.me', {}).catch(function () { return {}; })]).then(function (x) { S.classes = x[0]; S.F = x[1].features || {}; S.wishes = x[1].wishes || []; shell(); });
     }).catch(function (r) { if (r.code === 'must_change') return changePw(true); login(r.code === 'no_session' ? '' : r.error); });
   }
-  var TABS = [['today', '🏠', 'Today'], ['att', '✅', 'Attendance'], ['lms', '📚', 'Homework'], ['marks', '📝', 'Marks'], ['me', '👤', 'Me'], ['more', '☰', 'More']];
+  var TABS = [['today', 'home', 'Today', ''], ['att', 'check', 'Attendance', 'attendance'], ['lms', 'book', 'Homework', 'homework'], ['marks', 'pen', 'Marks', 'marks'], ['me', 'user', 'Me', '']];
+  function on(f) { return !S.F || S.F[f] !== false; }
   function shell() {
-    document.body.classList.add('pa'); document.body.classList.remove('more');
+    document.body.classList.add('pa', 'v2'); document.body.classList.remove('more');
     var h = new Date().getHours(), hi = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-    app.innerHTML = '<div class="top"><div class="row sp"><div class="row"><img class="lg" src="logo.png" alt=""><div><b style="font:800 13px Montserrat,sans-serif">CCDS KHAGAUL</b><div class="sub">Teacher app</div></div></div><span class="sub">' + new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) + '</span></div><div class="hi">' + hi + ', ' + esc(String(S.user.name || '').split(' ')[0]) + '</div><div class="sub">' + esc(S.user.role || '') + '</div></div>' +
-      '<div class="wrap pull" id="v"></div><nav class="nav">' + TABS.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '"><span>' + t[1] + '</span>' + t[2] + '</button>'; }).join('') + '</nav>';
+    var tabs = TABS.filter(function (t) { return !t[3] || on(t[3]); }); if (S.tab !== 'more' && !tabs.some(function (t) { return t[0] === S.tab; })) S.tab = 'today';
+    var nm = String(S.user.name || '').trim();
+    app.innerHTML = '<header class="top"><div class="row sp"><div class="row brand"><img class="lg" src="logo.png" alt=""><div><b>CCDS KHAGAUL</b><div class="sub">' + new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) + '</div></div></div><button class="bellb" id="allf" aria-label="All features">' + P.ic('grid', 21) + '</button></div>' +
+      '<div class="who"><i class="av">' + esc(nm.split(/\s+/).map(function (x) { return x[0] || ''; }).join('').slice(0, 2).toUpperCase()) + '</i><div><div class="sub">' + hi + ',</div><div class="hi">' + esc(nm.split(' ')[0] || 'Teacher') + '</div><div class="sub">' + esc(S.user.role || '') + '</div></div></div></header>' +
+      '<div class="wrap pull" id="v"></div><nav class="nav" style="--n:' + tabs.length + '">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + P.ic(t[1], 22) + '<span>' + t[2] + '</span></button>'; }).join('') + '</nav>';
     $$('.nav [data-t]').forEach(function (b) { b.onclick = function () { S.tab = b.getAttribute('data-t'); S.sub = null; shell(); window.scrollTo(0, 0); }; });
+    $('#allf').onclick = function () { S.tab = 'more'; shell(); };
     ({ today: today, att: att, lms: lms, marks: marks, me: me, more: more })[S.tab]($('#v'));
   }
 
@@ -87,12 +94,17 @@
     });
   }
   function today(v) {
-    v.innerHTML = '<div class="card"><div class="row sp"><h2 style="margin:0">Today’s periods</h2><span class="muted small" id="tot"></span></div><div id="pl" class="muted small">Loading…</div></div>' +
-      '<div class="tiles"><button class="tl" data-go="att"><b>✅</b>Attendance</button><button class="tl" data-go="lms"><b>📚</b>Homework</button><button class="tl" data-go="marks"><b>📝</b>Marks</button><button class="tl" data-go="me"><b>🌴</b>Leave</button></div>' +
-      '<div class="card"><div class="row sp"><h2 style="margin:0">💻 Online classes</h2><button class="btn small" id="olp">+ Put online</button></div><div id="olf"></div><div id="oll" class="muted small" style="margin-top:6px">Loading…</div></div>' +
-      '<div class="card"><h2>To check</h2><div id="tc" class="muted small">Loading…</div></div><div class="card"><div class="row sp"><h2 style="margin:0">Notices</h2></div><div id="nl" class="muted small">Loading…</div></div>';
+    var wish = (S.wishes || []).map(function (w) { return '<div class="wish' + (/nniversary/.test(w.kind) ? ' ann' : '') + '"><div class="conf" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="wem">' + ({ staff: '🎉', staffAnniversary: '💐', work: '🌟' }[w.kind] || '🎉') + '</div><div><div class="wt">' + ({ staff: 'Happy Birthday!', staffAnniversary: 'Happy Anniversary!', work: 'Congratulations!' }[w.kind] || 'Best wishes!') + '</div><div class="wx">' + esc(w.text) + '</div></div></div>'; }).join('');
+    var QT = [['att', 'check', 'Attendance', 'attendance', 'g'], ['lms', 'book', 'Homework', 'homework', 'r'], ['marks', 'pen', 'Marks', 'marks', 'b'], ['me', 'leaf', 'Leave', 'leave', 'y']].filter(function (q) { return on(q[3]); });
+    v.innerHTML = wish + (on('counters') ? '<div class="ctr" id="ctr"><div class="c1"><span>Attendance saved</span><b>…</b></div><div class="c2"><span>Homework posted</span><b>…</b></div><div class="c3"><span>Online classes</span><b>…</b></div><div class="c4"><span>New notices</span><b>…</b></div></div>' : '') +
+      '<div class="card"><div class="row sp"><h2 class="h">' + P.ic('clock', 18) + ' Today’s periods</h2><span class="muted small" id="tot"></span></div><div id="pl" class="muted small">Loading…</div></div>' +
+      (QT.length ? '<div class="qgrid">' + QT.map(function (q) { return '<button class="q ' + q[4] + '" data-go="' + q[0] + '"><span class="qi">' + P.ic(q[1], 24) + '</span>' + q[2] + '</button>'; }).join('') + '</div>' : '') +
+      (on('online') ? '<div class="card"><div class="row sp"><h2 class="h">' + P.ic('video', 18) + ' Online classes</h2><button class="btn small" id="olp">+ Put online</button></div><div id="olf"></div><div id="oll" class="muted small" style="margin-top:6px">Loading…</div></div>' : '') +
+      (on('homework') ? '<div class="card"><h2 class="h">' + P.ic('test', 18) + ' To check</h2><div id="tc" class="muted small">Loading…</div></div>' : '') + (on('notices') ? '<div class="card"><h2 class="h">' + P.ic('bell', 18) + ' Notices</h2><div id="nl" class="muted small">Loading…</div></div>' : '');
     $$('[data-go]', v).forEach(function (b) { b.onclick = function () { S.tab = b.getAttribute('data-go'); shell(); }; });
-    online(v);
+    if ($('#ctr', v)) call('teacher.today', {}).then(function (c) { var el = $('#ctr', v); if (!el) return; el.innerHTML = '<div class="c1" data-g="att"><span class="ci">' + P.ic('check', 20) + '</span><span>Attendance saved</span><b>' + (c.attendance.of ? c.attendance.saved + '<small>/' + c.attendance.of + '</small>' : '—') + '</b></div><div class="c2" data-g="lms"><span class="ci">' + P.ic('book', 20) + '</span><span>Homework posted</span><b>' + c.homework + '</b>' + (c.scheduled ? '<em>' + c.scheduled + ' scheduled</em>' : '') + '</div><div class="c3" data-g="online"><span class="ci">' + P.ic('video', 20) + '</span><span>Online classes</span><b>' + c.online + '</b></div><div class="c4" data-g="notices"><span class="ci">' + P.ic('bell', 20) + '</span><span>New notices</span><b>' + c.notices + '</b></div>';
+      $$('[data-g]', el).forEach(function (b) { b.onclick = function () { var g = b.getAttribute('data-g'); if (g === 'online') { var o = $('#olf', v); if (o) o.scrollIntoView({ behavior: 'smooth' }); return; } if (g === 'notices') { var n = $('#nl', v); if (n) n.scrollIntoView({ behavior: 'smooth' }); return; } S.tab = g; shell(); }; }); }).catch(function () { var el = $('#ctr', v); if (el) el.remove(); });
+    if (on('online')) online(v);
     call('tt.teacher', {}).then(function (t) {
       var now = new Date().getHours() * 60 + new Date().getMinutes(), list = [];
       (t.today || []).forEach(function (x, i) { if (x) list.push({ p: i + 1, text: esc(x.section || x.name || '') + ' · ' + esc(x.subject || ''), cls: '' }); });
@@ -101,14 +113,14 @@
       $('#tot').textContent = list.length + ' period' + (list.length === 1 ? '' : 's');
       $('#pl').innerHTML = list.length ? list.map(function (x) { return '<div class="per ' + x.cls + '"><span class="no">' + x.p + '</span><span>' + x.text + (t.cfg && x.p === t.cfg.recessAfter ? '<br><span class="muted small">Recess after this period</span>' : '') + '</span></div>'; }).join('') : 'No periods today, or the timetable is not published yet.';
     }).catch(function () { $('#pl').textContent = 'Timetable not available.'; });
-    call('lms.classes', {}).then(function (cl) {
+    if ($('#tc', v)) call('lms.classes', {}).then(function (cl) {
       return Promise.all(cl.reduce(function (a, c) { c.subjects.forEach(function (s) { a.push(call('lms.class', { sectionId: c.sectionId, subjectId: s.id }).then(function (d) { return { c: c, s: s, d: d }; }).catch(function () { return null; })); }); return a; }, []));
     }).then(function (x) {
       var rows = []; (x || []).forEach(function (y) { if (!y) return; var n = y.d.posts.reduce(function (a, p) { return a + (p.toCheck || 0); }, 0), dq = y.d.doubts.filter(function (q) { return q.status !== 'answered'; }).length; if (n || dq) rows.push('<div class="item" style="cursor:pointer" data-cl="' + y.c.sectionId + '|' + y.s.id + '"><span><b>' + esc(y.c.name) + ' · ' + esc(y.s.name) + '</b></span><span class="amt">' + (n ? '<span class="pill y">' + n + ' homework</span> ' : '') + (dq ? '<span class="pill r">' + dq + ' doubt' + (dq > 1 ? 's' : '') + '</span>' : '') + '</span></div>'); });
       $('#tc').innerHTML = rows.join('') || 'Nothing waiting. 👍';
       $$('[data-cl]', v).forEach(function (r) { r.onclick = function () { var k = r.getAttribute('data-cl').split('|'); S.lms = { sectionId: k[0], subjectId: k[1] }; S.tab = 'lms'; shell(); }; });
     }).catch(function () { $('#tc').textContent = ''; });
-    call('inbox.list', {}).then(function (l) { $('#nl').innerHTML = l.slice(0, 4).map(function (n) { return '<div class="item"><span><b>' + esc(n.title) + '</b><br><span class="muted small">' + esc(String(n.text || '').slice(0, 90)) + '</span></span><span class="amt muted small">' + P.d(n.at) + '</span></div>'; }).join('') || 'No notices.'; }).catch(function () { $('#nl').textContent = ''; });
+    if ($('#nl', v)) call('inbox.list', {}).then(function (l) { $('#nl').innerHTML = l.slice(0, 4).map(function (n) { return '<div class="item"><span><b>' + esc(n.title) + '</b><br><span class="muted small">' + esc(String(n.text || '').slice(0, 90)) + '</span></span><span class="amt muted small">' + P.d(n.at) + '</span></div>'; }).join('') || 'No notices.'; }).catch(function () { $('#nl').textContent = ''; });
   }
 
   /* ---------- attendance ---------- */
@@ -163,17 +175,42 @@
           $$('[data-as]', lb).forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-as'), t = $('[data-a="' + id + '"]', lb).value.trim(); if (!t) return; P.busy(b, true); call('lms.answer', { doubtId: id, text: t }).then(function () { toast('Answer sent'); lms(v); }).catch(function (r) { P.busy(b, false); toast(r.error); }); }; });
           return;
         }
-        lb.innerHTML = d.posts.map(function (p) { return '<div class="card post ' + ({ homework: 'hw', notes: 'note', video: 'video', link: 'link' }[p.kind] || '') + '"><div class="row sp"><span class="pill">' + esc({ homework: 'Homework', notes: 'Notes', video: 'Video', link: 'Link' }[p.kind] || p.kind) + '</span><span class="muted small">' + P.d(p.at) + '</span></div><h2 style="margin:8px 0 4px">' + esc(p.title) + '</h2>' + (p.dueDate ? '<div class="muted small">Due ' + P.d(p.dueDate) + '</div>' : '') + (p.kind === 'homework' ? '<div class="row sp" style="margin-top:8px"><span class="small">' + p.submitted + ' of ' + p.students + ' sent' + (p.toCheck ? ' · <b style="color:var(--red)">' + p.toCheck + ' to check</b>' : '') + '</span><button class="btn small" data-ck="' + p.id + '">Check</button></div>' : '') + '</div>'; }).join('') || '<div class="card muted">Nothing posted yet. Tap “+ New”.</div>';
+        lb.innerHTML = d.posts.map(function (p) { return '<div class="card post ' + ({ homework: 'hw', notes: 'note', video: 'video', link: 'link' }[p.kind] || '') + '"><div class="row sp"><span class="pill">' + esc({ homework: 'Homework', notes: 'Notes', video: 'Video', link: 'Link' }[p.kind] || p.kind) + '</span><span class="muted small">' + (p.scheduled ? '<span class="pill y">⏰ ' + esc(new Date(p.postAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span>' : P.d(p.at)) + '</span></div><h2 style="margin:8px 0 4px">' + esc(p.title) + '</h2>' + (p.studentIds && p.studentIds.length ? '<div class="muted small">For ' + p.studentIds.length + ' selected student' + (p.studentIds.length === 1 ? '' : 's') + '</div>' : '') + (p.dueDate ? '<div class="muted small">Due ' + P.d(p.dueDate) + '</div>' : '') + (p.kind === 'homework' ? '<div class="row sp" style="margin-top:8px"><span class="small">' + p.submitted + ' of ' + p.students + ' sent' + (p.toCheck ? ' · <b style="color:var(--red)">' + p.toCheck + ' to check</b>' : '') + '</span><button class="btn small" data-ck="' + p.id + '">Check</button></div>' : '') + '</div>'; }).join('') || '<div class="card muted">Nothing posted yet. Tap “+ New”.</div>';
         $$('[data-ck]', lb).forEach(function (b) { b.onclick = function () { check(lb, b.getAttribute('data-ck')); }; });
       }).catch(function (r) { fail(lb, r); });
     }).catch(function (r) { fail(v, r); });
   }
   function newPost(lb) {
     var files = [], tomorrow = new Date(Date.now() + 86400000 + 330 * 60000).toISOString().slice(0, 10);
-    lb.innerHTML = '<div class="card"><label>What<select id="kd"><option value="homework">Homework</option><option value="notes">Notes (photo / PDF)</option><option value="video">Video (YouTube / Drive)</option><option value="link">Link</option></select></label><label>Title<input id="tt" maxlength="150"></label><label>Details<textarea id="bd" rows="4" maxlength="2000"></textarea></label><div id="hw"><div class="row"><label style="flex:1">Due date<input type="date" id="dd" value="' + tomorrow + '"></label><label style="flex:1">Marks (optional)<input id="mm" inputmode="decimal"></label></div></div><div id="ul"><label>Link<input id="ur" placeholder="https://"></label></div><label>Photos / PDF (up to 5)<input type="file" id="fl" accept="image/*,application/pdf" multiple></label><div class="muted small" id="fc"></div><button class="btn primary block" id="go">Post to the class</button><p class="muted small">Parents get “New homework / notes” in the app.</p></div>';
+    var now = new Date(Date.now() + 330 * 60000), later = new Date(now.getTime() + 3600000).toISOString().slice(0, 13) + ':00';
+    lb.innerHTML = '<div class="card"><label>What<select id="kd"><option value="homework">Homework</option><option value="notes">Notes (photo / PDF)</option><option value="video">Video (YouTube / Drive)</option><option value="link">Link</option></select></label><label>Title<input id="tt" maxlength="150"></label>' +
+      '<label>Details</label><div class="rt"><div class="rtb"><button type="button" data-w="**" title="Bold"><b>B</b></button><button type="button" data-w="*" title="Italic"><i>I</i></button><button type="button" data-w="__" title="Underline"><u>U</u></button><button type="button" data-l="- " title="Bullet list">• List</button><button type="button" data-l="1. " title="Numbered list">1. List</button><button type="button" id="pv" style="margin-left:auto">Preview</button></div><textarea id="bd" rows="5" maxlength="4000" placeholder="Write the details…"></textarea><div id="pvb" class="pmsg" hidden></div></div>' +
+      '<div id="hw"><div class="row"><label style="flex:1">Due date<input type="date" id="dd" value="' + tomorrow + '"></label><label style="flex:1">Marks (optional)<input id="mm" inputmode="decimal"></label></div></div><div id="ul"><label>Link<input id="ur" placeholder="https://"></label></div><label>Photos / PDF (up to 5)<input type="file" id="fl" accept="image/*,application/pdf" multiple></label><div class="muted small" id="fc"></div>' +
+      (on('selected') ? '<label>For</label><div class="seg"><button type="button" data-for="all" class="on">All students</button><button type="button" data-for="sel">Selected students</button></div><div id="sel" hidden><div class="row sp small" style="margin:8px 0 4px"><span id="seln">0 picked</span><span><a href="#" id="sall">All</a> · <a href="#" id="snone">None</a></span></div><div id="sl" class="selst muted small">Loading…</div></div>' : '') +
+      (on('schedule') ? '<label>When</label><div class="seg"><button type="button" data-when="now" class="on">Post now</button><button type="button" data-when="later">Schedule</button></div><div id="whn" hidden><label>Post on<input type="datetime-local" id="pa" value="' + later + '" min="' + now.toISOString().slice(0, 16) + '"></label></div>' : '') +
+      '<button class="btn primary block" id="go" style="margin-top:12px">Post to the class</button><p class="muted small">Parents get “New homework / notes” in the app (at the scheduled time, if scheduled).</p></div>';
     var kd = $('#kd'); function sw() { $('#hw').hidden = kd.value !== 'homework'; $('#ul').hidden = ['video', 'link'].indexOf(kd.value) < 0; } kd.onchange = sw; sw();
+    var bd = $('#bd');
+    $$('[data-w]', lb).forEach(function (b) { b.onclick = function () { var w = b.getAttribute('data-w'), s0 = bd.selectionStart, e0 = bd.selectionEnd, t = bd.value, mid = t.slice(s0, e0) || 'text'; bd.value = t.slice(0, s0) + w + mid + w + t.slice(e0); bd.focus(); bd.setSelectionRange(s0 + w.length, s0 + w.length + mid.length); }; });
+    $$('[data-l]', lb).forEach(function (b) { b.onclick = function () { var pre = b.getAttribute('data-l'), s0 = bd.selectionStart, e0 = bd.selectionEnd, t = bd.value, ls = t.lastIndexOf('\n', s0 - 1) + 1, chunk = t.slice(ls, e0) || ''; var n = 0, rep = chunk.split('\n').map(function (x) { n++; return (pre === '1. ' ? n + '. ' : '- ') + x.replace(/^\s*([-•]|\d+[.)])\s+/, ''); }).join('\n'); bd.value = t.slice(0, ls) + rep + t.slice(e0); bd.focus(); }; });
+    $('#pv').onclick = function () { var pb = $('#pvb'); pb.hidden = !pb.hidden; pb.innerHTML = P.md(bd.value) || '<span class="muted">Nothing typed yet.</span>'; };
+    var forSel = false, when = 'now', picked = {};
+    function cnt() { $('#seln').textContent = Object.keys(picked).length + ' picked'; }
+    $$('[data-for]', lb).forEach(function (b) { b.onclick = function () { forSel = b.getAttribute('data-for') === 'sel'; $$('[data-for]', lb).forEach(function (x) { x.className = x === b ? 'on' : ''; }); $('#sel').hidden = !forSel; }; });
+    $$('[data-when]', lb).forEach(function (b) { b.onclick = function () { when = b.getAttribute('data-when'); $$('[data-when]', lb).forEach(function (x) { x.className = x === b ? 'on' : ''; }); $('#whn').hidden = when !== 'later'; $('#go').textContent = when === 'later' ? 'Schedule post' : 'Post to the class'; }; });
+    (on('selected') ? call('lms.class', S.lms) : Promise.reject()).then(function (d) { var sl = $('#sl'); if (!sl) return; sl.className = 'selst'; sl.innerHTML = (d.students || []).map(function (s) { return '<label class="sk"><input type="checkbox" value="' + s.id + '"><span>' + (s.rollNo ? '<b>' + esc(s.rollNo) + '</b> ' : '') + esc(s.name) + '</span></label>'; }).join('') || '<span class="muted">No students in this section.</span>';
+      $$('input[type=checkbox]', sl).forEach(function (c) { c.onchange = function () { if (c.checked) picked[c.value] = 1; else delete picked[c.value]; cnt(); }; });
+      $('#sall').onclick = function (e) { e.preventDefault(); $$('input[type=checkbox]', sl).forEach(function (c) { c.checked = true; picked[c.value] = 1; }); cnt(); };
+      $('#snone').onclick = function (e) { e.preventDefault(); $$('input[type=checkbox]', sl).forEach(function (c) { c.checked = false; }); picked = {}; cnt(); };
+    }).catch(function () {});
     $('#fl').onchange = function () { Array.prototype.slice.call(this.files).slice(0, 5 - files.length).forEach(function (f) { shrink(f).then(function (x) { files.push(x); $('#fc').textContent = files.length + ' file(s) ready'; }); }); this.value = ''; };
-    $('#go').onclick = function () { var b = this; P.busy(b, true); call('lms.post', Object.assign({ kind: kd.value, title: $('#tt').value, body: $('#bd').value, dueDate: kd.value === 'homework' ? $('#dd').value : '', maxMarks: $('#mm').value, url: $('#ur').value, files: files }, S.lms)).then(function () { toast('Posted'); S.sub = 'posts'; shell(); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };
+    $('#go').onclick = function () {
+      var b = this, ids = Object.keys(picked);
+      if (forSel && !ids.length) { toast('Pick at least one student'); return; }
+      if (when === 'later' && !$('#pa').value) { toast('Pick the date and time'); return; }
+      P.busy(b, true);
+      call('lms.post', Object.assign({ kind: kd.value, title: $('#tt').value, body: bd.value, dueDate: kd.value === 'homework' ? $('#dd').value : '', maxMarks: $('#mm').value, url: $('#ur').value, files: files, studentIds: forSel ? ids : [], postAt: when === 'later' ? $('#pa').value : '' }, S.lms)).then(function () { toast(when === 'later' ? 'Scheduled' : 'Posted'); S.sub = 'posts'; shell(); }).catch(function (r) { P.busy(b, false); toast(r.error); });
+    };
   }
   function check(lb, postId) {
     lb.innerHTML = '<div class="card muted">Loading…</div>';
@@ -193,6 +230,11 @@
 
   /* ---------- marks (one subject, the whole term, on the phone) ---------- */
   function marks(v) {
+    var mode = S.mkMode || 'tests';
+    var sw = '<div class="seg" style="margin-bottom:10px"><button data-mm="tests" class="' + (mode === 'tests' ? 'on' : '') + '">Class tests</button><button data-mm="exam" class="' + (mode === 'exam' ? 'on' : '') + '">Term marks</button></div>';
+    var wire = function () { $$('[data-mm]', v).forEach(function (b) { b.onclick = function () { S.mkMode = b.getAttribute('data-mm'); S.ct = null; marks(v); }; }); };
+    if (mode === 'tests') { v.innerHTML = sw + '<div id="ctb"></div>'; wire(); return ctests($('#ctb', v)); }
+    setTimeout(function () { var c = v.firstElementChild; if (c && !v.querySelector('[data-mm]')) { var d = document.createElement('div'); d.innerHTML = sw; v.insertBefore(d.firstChild, c); wire(); } }, 0);
     var opts = []; S.classes.forEach(function (c) { c.subjects.forEach(function (s) { opts.push({ k: c.sectionId + '|' + s.id, t: c.name + ' · ' + s.name, sectionId: c.sectionId, subjectId: s.id }); }); });
     if (!opts.length) { v.innerHTML = '<div class="card muted">No subject is given to you yet.</div>'; return; }
     var M = S.mk = S.mk || { k: opts[0].k, term: 'T1' }, o = opts.filter(function (x) { return x.k === M.k; })[0] || opts[0];
@@ -215,6 +257,44 @@
   }
 
   /* ---------- me: leave, payslips, password ---------- */
+  /* ---------- class tests: create, enter marks, publish ---------- */
+  function ctests(el) {
+    if (S.ct) return ctOpen(el, S.ct);
+    var opts = []; S.classes.forEach(function (c) { c.subjects.forEach(function (s) { opts.push({ k: c.sectionId + '|' + s.id, t: c.name + ' · ' + s.name }); }); });
+    el.innerHTML = '<div class="card muted">Loading…</div>';
+    call('ctests.list', {}).then(function (l) {
+      el.innerHTML = '<button class="btn primary block" id="ctn">+ New test</button>' + (l.map(function (t) { return '<div class="card ctc" data-ct="' + t.id + '"><div class="row sp"><span class="pill">' + esc(t.kind) + '</span>' + (t.status === 'published' ? '<span class="pill g">Published</span>' : '<span class="pill y">Draft</span>') + '</div><h2 style="margin:8px 0 2px">' + esc(t.title) + '</h2><div class="muted small">' + esc(t.section) + ' · ' + esc(t.subject) + ' · ' + P.d(t.date) + ' · out of ' + t.maxMarks + '</div><div class="small" style="margin-top:6px">' + t.entered + ' marks entered' + (t.highest != null ? ' · highest ' + t.highest + ' · average ' + t.average : '') + '</div></div>'; }).join('') || '<div class="card muted">No test yet. Tap “+ New test” after you take a test in class.</div>');
+      $('#ctn', el).onclick = function () { ctForm(el, null, opts); };
+      $$('[data-ct]', el).forEach(function (c) { c.onclick = function () { S.ct = c.getAttribute('data-ct'); ctests(el); }; });
+    }).catch(function (r) { fail(el, r); });
+  }
+  function ctForm(el, t, opts) {
+    var KINDS = ['Class test', 'Unit test', 'Surprise test', 'Weekly test', 'Board practice test', 'Pre-board', 'Oral / viva', 'Practical', 'Other'];
+    el.innerHTML = '<div class="card"><button class="backb" id="bk">‹ Tests</button><h2 style="margin:10px 0 4px">' + (t ? 'Edit test' : 'New test') + '</h2>' + (t ? '' : '<label>Class · subject<select id="cs">' + opts.map(function (o) { return '<option value="' + o.k + '">' + esc(o.t) + '</option>'; }).join('') + '</select></label>') +
+      '<label>Name of the test<input id="ttl" maxlength="120" placeholder="e.g. Chapter 3 test" value="' + esc(t ? t.title : '') + '"></label><div class="row"><label style="flex:1">Kind<select id="kd">' + KINDS.map(function (k) { return '<option' + (t && t.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></label><label style="flex:1">Out of<input id="mx" inputmode="decimal" value="' + (t ? t.maxMarks : 20) + '"></label></div>' +
+      '<label>Date<input type="date" id="dt" value="' + (t ? t.date : P.today()) + '"></label><button class="btn primary block" id="sv" style="margin-top:12px">' + (t ? 'Save' : 'Create and enter marks') + '</button></div>';
+    $('#bk', el).onclick = function () { ctests(el); };
+    $('#sv', el).onclick = function () { var b = this, k = t ? [t.sectionId, t.subjectId] : $('#cs', el).value.split('|'); P.busy(b, true);
+      call('ctests.save', { id: t ? t.id : '', sectionId: k[0], subjectId: k[1], title: $('#ttl', el).value, kind: $('#kd', el).value, maxMarks: $('#mx', el).value, date: $('#dt', el).value }).then(function (r) { S.ct = r.test.id; ctests(el); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };
+  }
+  function ctOpen(el, id) {
+    el.innerHTML = '<div class="card muted">Loading…</div>';
+    call('ctests.get', { id: id }).then(function (d) {
+      var t = d.test, pend = {};
+      el.innerHTML = '<div class="card"><div class="row sp"><button class="backb" id="bk">‹ Tests</button><button class="btn small" id="ed">Edit</button></div><h2 style="margin:10px 0 2px">' + esc(t.title) + '</h2><div class="muted small">' + esc(t.kind) + ' · ' + esc(t.section) + ' · ' + esc(t.subject) + ' · ' + P.d(t.date) + '</div>' +
+        '<div class="row sp" style="margin-top:8px"><span class="small">Out of <b>' + t.maxMarks + '</b> · type AB for absent</span>' + (t.status === 'published' ? '<span class="pill g">Published</span>' : '<span class="pill y">Draft — parents cannot see yet</span>') + '</div>' + (t.editedAfter ? '<div class="pmsg warn small">Marks changed after publishing — parents see the new marks.</div>' : '') + '</div>' +
+        '<div class="card" style="padding:8px 14px">' + d.rows.map(function (r) { return '<div class="ctr2"><span class="rn">' + esc(r.rollNo || '') + '</span><b>' + esc(r.name) + '</b><input data-sid="' + r.studentId + '" value="' + esc(r.marks) + '" inputmode="decimal" maxlength="5" placeholder="—"></div>'; }).join('') + '</div>' +
+        '<div class="row" style="gap:8px"><button class="btn block" id="sm" style="flex:1">Save marks</button>' + (t.status === 'published' ? '<button class="btn block" id="up" style="flex:1">Unpublish</button>' : '<button class="btn primary block" id="pb" style="flex:1">Publish to parents</button>') + '</div><button class="btn block danger" id="del" style="margin-top:8px;background:none;color:#b3141b;border-color:#f3c6c8">Delete test</button>';
+      $$('[data-sid]', el).forEach(function (i) { i.oninput = function () { pend[i.getAttribute('data-sid')] = i.value; }; });
+      var save = function () { return Object.keys(pend).length ? call('ctests.marks', { id: id, marks: pend }).then(function () { pend = {}; }) : Promise.resolve(); };
+      $('#bk', el).onclick = function () { save().then(function () { S.ct = null; ctests(el); }).catch(function (r) { toast(r.error); }); };
+      $('#ed', el).onclick = function () { ctForm(el, t, []); };
+      $('#sm', el).onclick = function () { var b = this; P.busy(b, true); save().then(function () { toast('Marks saved'); ctOpen(el, id); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };
+      if ($('#pb', el)) $('#pb', el).onclick = function () { var b = this; if (!confirm('Publish the marks? Parents get a notification and see the marks in the app.')) return; P.busy(b, true); save().then(function () { return call('ctests.publish', { id: id }); }).then(function (r) { toast('Published — ' + r.notified + ' parent(s) told'); ctOpen(el, id); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };
+      if ($('#up', el)) $('#up', el).onclick = function () { var b = this; P.busy(b, true); call('ctests.publish', { id: id, unpublish: true }).then(function () { toast('Hidden from parents'); ctOpen(el, id); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };
+      $('#del', el).onclick = function () { if (!confirm('Delete this test? Parents will no longer see it.')) return; call('ctests.delete', { id: id }).then(function () { S.ct = null; toast('Deleted'); ctests(el); }).catch(function (r) { toast(r.error); }); };
+    }).catch(function (r) { fail(el, r); });
+  }
   function me(v) {
     v.innerHTML = '<div class="card muted">Loading…</div>';
     call('me.staff', {}).then(function (d) {

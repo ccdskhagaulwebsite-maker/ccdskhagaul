@@ -77,6 +77,7 @@
 
   /* ---------- sign in ---------- */
   function renderLogin(msg) {
+    if (!EMBED) { var inApp = false; try { inApp = localStorage.getItem('ccdsApp') === '1'; } catch (e) {}  if (inApp) { location.replace('/app/' + (msg ? '?m=' + encodeURIComponent(msg) : '')); return; } }
     if (EMBED) { app.innerHTML = '<div class="boot">' + esc(msg || 'Please sign in to the CCDS Teacher app again.') + '</div>'; try { parent.postMessage({ ccds: 'signin' }, location.origin); } catch (e) {} return; }
     app.innerHTML = '<div class="login"><form class="card" id="f" autocomplete="on">' +
       '<div class="brand" style="margin-bottom:22px"><div class="logo">CCDS</div><b>CHRIST CHURCH DIOCESAN SCHOOL,<br>KHAGAUL</b></div>' +
@@ -184,7 +185,7 @@
       groups.map(function (x, i) { var open = i === S.navOpen, has = i === here;
         return '<div class="grp' + (open ? ' open' : '') + (has ? ' has' : '') + '"><button type="button" class="gh" data-g="' + i + '" aria-expanded="' + open + '"><span>' + esc(x.name.toUpperCase()) + '</span><i aria-hidden="true">›</i></button><div class="gb"><div>' + x.items.map(item).join('') + '</div></div></div>'; }).join('') +
       '<div style="flex:1"></div><a href="#" id="signout">' + icon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>') + 'Sign out</a></nav>' +
-      '<main class="main"><header class="top">' +
+      '<div class="scrim" id="scrim"></div><main class="main"><header class="top"><button type="button" class="hamb" id="hamb" aria-label="Open the menu">☰</button>' +
       '<div class="search">' + icon(IC.search) + '<input id="q" placeholder="Search a student — admission no., name or mobile" aria-label="Search students" autocomplete="off"><div class="results" id="qr" hidden></div></div>' +
       sessionPicker() +
       '<div class="who"><span class="avatar">' + esc(initials(u.name)) + '</span><span><b>' + esc(u.name) + '</b><br><span class="muted">' + esc(u.role) + '</span></span></div>' +
@@ -241,6 +242,11 @@
     wireSessionPicker();
     if (EMBED) return;
     $('#signout').onclick = function (e) { e.preventDefault(); signOut(); };
+    document.body.classList.remove('navopen');
+    var hb = $('#hamb'), sc = $('#scrim');
+    if (hb) hb.onclick = function () { document.body.classList.add('navopen'); };
+    if (sc) sc.onclick = function () { document.body.classList.remove('navopen'); };
+    $$('.side a').forEach(function (a) { a.addEventListener('click', function () { document.body.classList.remove('navopen'); }); });
     $$('.side .gh').forEach(function (b) { b.onclick = function () {
       var i = +b.getAttribute('data-g'), grp = b.parentNode, was = grp.classList.contains('open');
       $$('.side .grp.open').forEach(function (x) { x.classList.remove('open'); x.querySelector('.gh').setAttribute('aria-expanded', 'false'); });
