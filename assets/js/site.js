@@ -72,6 +72,13 @@
     var fn = {}; (d.faculty || []).forEach(function (f) { var v = f.fields || {}, k = Object.keys(v).filter(function (x) { return /name/i.test(x); })[0]; if (k) fn[String(v[k]).toLowerCase()] = 1; });
     d.faculty = (d.faculty || []).concat((e.faculty || []).filter(function (f) { return !fn[String(f.fields.Name).toLowerCase()]; }));
     d.erpAchievements = e.achievements || []; d.erpAlumni = e.alumni || [];
+    // event photos marked "website" in the ERP come first; older dashboard albums stay
+    d.albums = (e.albums || []).concat(d.albums || []);
+    if (d.settings && d.settings.erpLive) {   // the ERP is live: these come only from the ERP (old dashboard items stay where they make sense)
+      if ((e.faculty || []).length) d.faculty = e.faculty;
+      d.birthdays = e.birthdays || [];
+      d.toppers = (e.achievements || []).map(function (a) { return { name: a.name, 'class': String(a.className || ''), score: [a.result, a.event].filter(Boolean).join(' — '), photo: '', year: String(a.date || '').slice(0, 4) }; }).concat(d.toppers || []);
+    }
     return d;
   }
   function fetchData() {
@@ -433,8 +440,10 @@
       if (!/^(19|20)\d\d$/.test($('#albatch').value.trim())) return setMsg(msg, false, 'Please enter your passing-out year, e.g. 2015.');
       if (!/^\d{10}$/.test($('#almob').value.replace(/\D/g, '').slice(-10))) return setMsg(msg, false, 'Please enter a valid 10-digit mobile number.');
       btn.disabled = true; setMsg(msg, true, 'Sending…');
-      post({ action: 'alumni', name: $('#alname').value.trim(), batch: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), occupation: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim(), website: $('#alweb').value })
-        .then(function (r) { if (r.ok) { if (ERP && !$('#alweb').value) erp('online.alumni', { name: $('#alname').value.trim(), yearLeft: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), work: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim() }).catch(function () {}); f.reset(); setMsg(msg, true, 'Thank you for registering! The school will stay in touch with you.'); } else setMsg(msg, false, r.error); })
+      var liveA = DATA && DATA.settings && DATA.settings.erpLive && ERP;
+      var toDashA = function () { return post({ action: 'alumni', name: $('#alname').value.trim(), batch: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), occupation: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim(), website: $('#alweb').value }); };
+      (liveA ? erp('online.alumni', { name: $('#alname').value.trim(), yearLeft: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), work: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim() }).then(function (r) { return r && r.ok ? { ok: true, viaErp: true } : toDashA(); }).catch(toDashA) : toDashA())
+        .then(function (r) { if (r.ok) { if (ERP && !r.viaErp && !$('#alweb').value) erp('online.alumni', { name: $('#alname').value.trim(), yearLeft: $('#albatch').value.trim(), mobile: $('#almob').value.trim(), email: $('#alemail').value.trim(), work: $('#alocc').value.trim(), city: $('#alcity').value.trim(), message: $('#altext').value.trim() }).catch(function () {}); f.reset(); setMsg(msg, true, 'Thank you for registering! The school will stay in touch with you.'); } else setMsg(msg, false, r.error); })
         .catch(function () { setMsg(msg, false, 'Could not send. Please check your internet and try again.'); })
         .then(function () { btn.disabled = false; });
     };
@@ -462,8 +471,10 @@
       e.preventDefault(); var btn = $('button[type=submit]', f);
       if (!/^\d{10}$/.test($('#qmob').value.replace(/\D/g, '').slice(-10))) return setMsg(msg, false, 'Please enter a valid 10-digit mobile number.');
       btn.disabled = true; btn.textContent = 'Sending…';
-      post({ action: 'contact', name: $('#qname').value, mobile: $('#qmob').value, email: $('#qemail').value, subject: $('#qsub').value, message: $('#qtext').value, website: $('#qweb').value })
-        .then(function (r) { if (r.ok) { if (ERP && !$('#qweb').value) erp('public.enquiry', { name: $('#qname').value, mobile: $('#qmob').value, subject: $('#qsub').value, message: $('#qtext').value }).catch(function () {}); f.reset(); setMsg(msg, true, 'Thank you! We have received your query and will get back to you.'); } else setMsg(msg, false, r.error); })
+      var toDash = function () { return post({ action: 'contact', name: $('#qname').value, mobile: $('#qmob').value, email: $('#qemail').value, subject: $('#qsub').value, message: $('#qtext').value, website: $('#qweb').value }); };
+      var liveQ = DATA && DATA.settings && DATA.settings.erpLive && ERP;
+      (liveQ ? erp('public.enquiry', { name: $('#qname').value, mobile: $('#qmob').value, email: $('#qemail').value, subject: $('#qsub').value, message: $('#qtext').value }).then(function (r) { return r && r.ok ? { ok: true, viaErp: true } : toDash(); }).catch(toDash) : toDash())
+        .then(function (r) { if (r.ok) { if (ERP && !r.viaErp && !$('#qweb').value) erp('public.enquiry', { name: $('#qname').value, mobile: $('#qmob').value, subject: $('#qsub').value, message: $('#qtext').value }).catch(function () {}); f.reset(); setMsg(msg, true, 'Thank you! We have received your query and will get back to you.'); } else setMsg(msg, false, r.error); })
         .catch(function () { setMsg(msg, false, 'Could not send. Please check your internet and try again.'); })
         .finally(function () { btn.disabled = false; btn.textContent = 'Send Query'; });
     };
