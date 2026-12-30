@@ -10,7 +10,7 @@
   function call(a, d) { return P.call(a, d, S.token).catch(function (r) { if (r.code === 'no_session') { signOut(); } throw r; }); }
   function fail(el, r) { el.innerHTML = '<div class="pmsg bad">' + esc(r.error || 'Something went wrong.') + '</div>'; }
   function ini(n) { return String(n || '').split(/\s+/).map(function (x) { return x.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
-  function signOut() { if (S.token) P.call('auth.logout', {}, S.token).catch(function () {}); S.token = ''; P.token(null); S.user = null; login(); }
+  function signOut() { var t = S.token; if (t) P.pushOff(function (a, d) { return P.call(a, d, t); }).then(function () { P.call('auth.logout', {}, t).catch(function () {}); }); S.token = ''; P.token(null); S.user = null; login(); }
 
   /* ---------- sign in ---------- */
   function login(msg) {
@@ -50,7 +50,9 @@
       S.user = u; if (u.kind !== 'pa') return signOut();
       if (u.mustChange) return changePw(true);
       return call('app.home', {}).then(function (h) {
-        S.home = h; S.kids = h.children || []; S.unread = h.unread || 0; S.wts = h.writeToSchool !== false; S.F = h.features || {}; S.wishes = h.wishes || [];
+        S.home = h; S.kids = h.children || []; S.unread = h.unread || 0; P.pushInit(call);
+        var go = P.q('go'), kid = P.q('kid'); if (go && !S._went) { S._went = true; var gx = go.split(':'); S.tab = gx[0]; S.sub = gx[1] || null; if (kid) S.kid = (h.children || []).filter(function (c) { return c.id === kid; })[0] || S.kid; try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+         S.wts = h.writeToSchool !== false; S.F = h.features || {}; S.wishes = h.wishes || [];
         var keep = S.kid && S.kids.filter(function (k) { return k.id === S.kid.id; })[0];
         S.kid = keep || S.kids[0] || null; shell();
       });

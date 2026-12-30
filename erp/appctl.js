@@ -10,11 +10,12 @@
   VIEWS.appctl = function (v) {
     var tab = S.acTab || 'features';
     v.innerHTML = E.page('Communication', 'Phone app', '<a class="btn" href="/app/" target="_blank" rel="noopener">Open the app ↗</a>', 'Everything in the parent and teacher apps is controlled from here: what is switched on, the wishes, every message sent to the app (edit or delete), teachers’ posts and who uses the app.') +
-      E.tabs([['features', 'Switches'], ['wishes', 'Wishes'], ['log', 'Sent to the app'], ['posts', 'Teachers’ posts'], ['users', 'App users']], tab) + '<div id="acb"></div>';
+      E.tabs([['features', 'Switches'], ['push', 'Notifications'], ['wishes', 'Wishes'], ['log', 'Sent to the app'], ['posts', 'Teachers’ posts'], ['users', 'App users']], tab) + '<div id="acb"></div>';
     E.onTabs(v, function (t) { S.acTab = t; VIEWS.appctl(v); });
     var b = $('#acb', v);
     b.innerHTML = '<div class="card muted">Loading…</div>';
     if (tab === 'features') return features(b);
+    if (tab === 'push') return push(b);
     if (tab === 'wishes') return wishes(b);
     if (tab === 'log') return log(b);
     if (tab === 'posts') return posts(b);
@@ -40,6 +41,29 @@
         var d = { parent: {}, teacher: {} }; $$('[data-sw]', b).forEach(function (c) { var k = c.getAttribute('data-sw').split('.'); d[k[0]][k[1]] = c.checked; });
         E.call('appctl.save', d, this, 'Saved — the apps change at once').then(function () { features(b); });
       };
+    }).catch(function (r) { E.fail(b, r); });
+  }
+
+  /* ---------- phone notifications ---------- */
+  function push(b) {
+    E.call('appctl.pushStatus', {}).then(function (s) {
+      var can = !!S.user.superAdmin, k = s.key;
+      b.innerHTML = E.tiles([['Phones getting notifications', s.phones, s.phones ? 'g' : ''], ['Parents’ phones', s.parentPhones], ['Staff phones', s.staffPhones]]) +
+        '<div class="grid g2" style="align-items:start">' +
+        '<section class="card"><h2>Notification key (Firebase)</h2>' + (k.set ? '<div class="note" style="background:#e7f6ee;border-color:#bfe6cd">✓ Key uploaded — project <b>' + esc(k.projectId) + '</b> · ' + esc(k.account) + '<br><span class="muted small">by ' + esc(k.setBy || '') + ' · ' + E.dt(k.setAt) + '. The key is kept on the server and is never shown again.</span></div>' : '<div class="note">No key yet — phone notifications are off. In Firebase: ⚙ Project settings ▸ Service accounts ▸ Generate new private key, then choose that file here.</div>') +
+          (can ? '<label style="margin-top:10px">Choose the key file (.json)<input type="file" id="kf" accept=".json,application/json"></label><div class="row" style="margin-top:8px"><button class="btn primary" id="ku" disabled>Upload key</button>' + (k.set ? '<button class="btn danger" id="kr">Remove key</button>' : '') + '</div>' : '<p class="muted small">Only the Principal or VP can upload the key.</p>') +
+          (s.lastOk ? '<p class="muted small" style="margin-top:10px">Last sent: ' + E.dt(s.lastOk) + '</p>' : '') + (s.lastError ? '<p class="small" style="color:#b3141b">Last problem: ' + esc(s.lastError) + '</p>' : '') +
+          '<button class="btn" id="pt" style="margin-top:6px">🔔 Send a test to my phone</button><p class="muted small">Sign in to the CCDS Khagaul app on your phone with this same login first.</p></section>' +
+        '<section class="card"><h2>Notification sound</h2><p class="muted small">The sound phones play for school notifications. Parents can still mute it or change it in their phone settings.</p>' +
+          s.sounds.map(function (x) { return '<label class="snd"><input type="radio" name="snd" value="' + x[0] + '"' + (s.sound === x[0] ? ' checked' : '') + (can ? '' : ' disabled') + ' style="width:auto;margin:0"><b>' + esc(x[1]) + '</b>' + (x[0] !== 'default' ? '<button class="btn small" data-play="' + x[0] + '" type="button">▶ Play</button>' : '') + '</label>'; }).join('') +
+          (can ? '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn primary" id="ss">Save sound</button></div>' : '') + '<p class="muted small">All sounds are built into the app, so a change works on the next notification.</p></section></div>';
+      var file = null;
+      if ($('#kf', b)) $('#kf', b).onchange = function () { var f = this.files[0]; if (!f) return; var fr = new FileReader(); fr.onload = function () { file = fr.result; $('#ku', b).disabled = false; }; fr.readAsText(f); };
+      if ($('#ku', b)) $('#ku', b).onclick = function () { if (!file) return; E.call('appctl.pushKey', { json: file }, this, 'Key uploaded — notifications are on').then(function () { push(b); }); };
+      if ($('#kr', b)) $('#kr', b).onclick = function () { E.confirmBox('Remove the notification key? Phones stop getting notifications until a key is uploaded again.', 'Remove').then(function (y) { if (y) E.call('appctl.pushKey', { remove: true }, null, 'Key removed').then(function () { push(b); }); }); };
+      $('#pt', b).onclick = function () { E.call('appctl.pushTest', {}, this, 'Test sent — it should reach your phone within a minute').catch(function () {}); };
+      $$('[data-play]', b).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); try { new Audio('/app/sounds/' + x.getAttribute('data-play') + '.mp3').play(); } catch (er) {} }; });
+      if ($('#ss', b)) $('#ss', b).onclick = function () { var v = ($$('[name=snd]', b).filter(function (r) { return r.checked; })[0] || {}).value; E.call('appctl.pushSound', { sound: v }, this, 'Sound saved').then(function () { push(b); }); };
     }).catch(function (r) { E.fail(b, r); });
   }
 

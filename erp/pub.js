@@ -3,6 +3,27 @@
   'use strict';
   var API = (window.ERP_CONFIG || {}).apiUrl;
   var P = window.PUB = {};
+  /** Inside the CCDS Khagaul store app: switch on phone notifications for this login.
+      call(action, data) must send to the ERP with the signed-in token. Safe to call on every start. */
+  P.native = function () { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) { return false; } };
+  P.pushInit = function (call) {
+    if (!P.native()) return;
+    var PN = window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications; if (!PN) return;
+    try {
+      [['ccds_bell', 'School notifications (school bell)', 'bell'], ['ccds_chime', 'School notifications (soft chime)', 'chime'], ['ccds_dingdong', 'School notifications (ding-dong)', 'dingdong'], ['ccds_default', 'School notifications', undefined]].forEach(function (c) {
+        if (PN.createChannel) PN.createChannel({ id: c[0], name: c[1], description: 'Fees, attendance, homework, marks and notices from CCDS Khagaul', importance: 5, visibility: 1, sound: c[2], vibration: true, lights: true, lightColor: '#B3141B' }).catch(function () {});
+      });
+      if (!P._pushWired) {
+        P._pushWired = true;
+        PN.addListener('registration', function (t) { try { localStorage.setItem('ccdsPushToken', t.value); } catch (e) {} (P._pushCall || call)('push.register', { token: t.value, platform: (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || '' }).catch(function () {}); });
+        PN.addListener('pushNotificationActionPerformed', function (a) { var u = a && a.notification && a.notification.data && a.notification.data.url; if (u && u.charAt(0) === '/') location.href = u; });
+      }
+      P._pushCall = call;
+      PN.checkPermissions().then(function (s) { return s.receive === 'granted' ? s : PN.requestPermissions(); }).then(function (s) { if (s.receive === 'granted') PN.register(); }).catch(function () {});
+    } catch (e) {}
+  };
+  /** Before signing out: this phone stops getting this login's notifications. */
+  P.pushOff = function (call) { if (!P.native()) return Promise.resolve(); var t = ''; try { t = localStorage.getItem('ccdsPushToken') || ''; } catch (e) {} return t ? call('push.unregister', { token: t }).catch(function () {}) : Promise.resolve(); };
   /** Line icons for the phone apps (24×24, stroke = currentColor). */
   var ICONS = {
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',

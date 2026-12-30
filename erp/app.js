@@ -127,7 +127,7 @@
   }
 
   function signOut(expired) {
-    if (S.token && !expired) api('auth.logout', {});
+    if (S.token && !expired) { if (window.PUB && window.PUB.native && window.PUB.native()) window.PUB.pushOff(function (a, d) { return api(a, d); }).then(function () { api('auth.logout', {}); }); else api('auth.logout', {}); }
     S.token = null; S.user = null; S.boot = null; store('erp_token', null);
     renderLogin(expired ? 'Your session ended. Please sign in again.' : '');
   }
@@ -138,6 +138,7 @@
     api('app.bootstrap', {}).then(function (r) {
       if (!r.ok) { if (r.code === 'must_change') return; renderLogin(r.error); return; }
       S.boot = r.data; S.user = r.data.user;
+      if (!EMBED && window.PUB && window.PUB.pushInit) window.PUB.pushInit(function (a, d) { return api(a, d).then(function (x) { if (!x.ok) throw x; return x.data; }); });
       if (!location.hash) location.hash = EMBED ? '#/menu' : '#/home';
       render();
     });

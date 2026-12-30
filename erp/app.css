@@ -305,3 +305,4 @@ a.hcard:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(26,20,20,.1
 .wrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f4eee9}.wico{font-size:22px;width:40px;height:40px;border-radius:12px;background:#fff4e0;display:flex;align-items:center;justify-content:center}
 .wkind{display:grid;grid-template-columns:minmax(240px,300px) 1fr;gap:10px;align-items:center;margin:8px 0}.wkind textarea{margin:0}@media(max-width:700px){.wkind{grid-template-columns:1fr}}
 .btn.danger{color:#b3141b;border-color:#f3c6c8;background:#fff}.btn.danger:hover{background:#fdeceD}
+.snd{display:flex!important;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line,#eee5df);color:var(--ink)!important;font-size:14px!important}.snd:last-of-type{border-bottom:0}.snd b{flex:1}

@@ -10,7 +10,7 @@
   function call(a, d) { return P.call(a, d, S.token).catch(function (r) { if (r.code === 'no_session') signOut(); throw r; }); }
   function fail(el, r) { el.innerHTML = '<div class="pmsg bad">' + esc(r.error || 'Something went wrong.') + '</div>'; }
   function md(t) { return P.md(t); }
-  function signOut() { if (S.token) P.call('auth.logout', {}, S.token).catch(function () {}); keep(''); S.user = null; login(); }
+  function signOut() { var t = S.token; if (t) P.pushOff(function (a, d) { return P.call(a, d, t); }).then(function () { P.call('auth.logout', {}, t).catch(function () {}); }); keep(''); S.user = null; login(); }
 
   function login(msg) {
     var inApp = false; try { inApp = localStorage.getItem('ccdsApp') === '1'; } catch (e) {}
@@ -40,7 +40,7 @@
     call('auth.me', {}).then(function (u) {
       S.user = u; if (u.kind === 'pa') return signOut();
       if (u.mustChange) return changePw(true);
-      return Promise.all([call('exams.mine', {}).catch(function () { return []; }), call('app.me', {}).catch(function () { return {}; })]).then(function (x) { S.classes = x[0]; S.F = x[1].features || {}; S.wishes = x[1].wishes || []; shell(); });
+      return Promise.all([call('exams.mine', {}).catch(function () { return []; }), call('app.me', {}).catch(function () { return {}; })]).then(function (x) { S.classes = x[0]; S.F = x[1].features || {}; S.wishes = x[1].wishes || []; P.pushInit(call); shell(); });
     }).catch(function (r) { if (r.code === 'must_change') return changePw(true); login(r.code === 'no_session' ? '' : r.error); });
   }
   var TABS = [['today', 'home', 'Today', ''], ['att', 'check', 'Attendance', 'attendance'], ['lms', 'book', 'Homework', 'study'], ['marks', 'pen', 'Marks', 'marks'], ['me', 'user', 'Me', '']];
