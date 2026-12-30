@@ -8,7 +8,7 @@
   P.native = function () { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) { return false; } };
   P.pushInit = function (call) {
     if (!P.native()) return;
-    var PN = window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications; if (!PN) return;
+    var PN = P._pn || (window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications) || (window.capacitorExports && window.capacitorExports.registerPlugin ? window.capacitorExports.registerPlugin('PushNotifications') : (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('PushNotifications') : null)); if (!PN) return; P._pn = PN;
     try {
       [['ccds_bell', 'School notifications (school bell)', 'bell'], ['ccds_chime', 'School notifications (soft chime)', 'chime'], ['ccds_dingdong', 'School notifications (ding-dong)', 'dingdong'], ['ccds_default', 'School notifications', undefined]].forEach(function (c) {
         if (PN.createChannel) PN.createChannel({ id: c[0], name: c[1], description: 'Fees, attendance, homework, marks and notices from CCDS Khagaul', importance: 5, visibility: 1, sound: c[2], vibration: true, lights: true, lightColor: '#B3141B' }).catch(function () {});
