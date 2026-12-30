@@ -48,3 +48,22 @@
     }).catch(function (r) { S.ctOpen = null; E.fail(v, r); });
   }
 })();
+/* Syllabus progress (30 Dec 2026): every class and subject, % covered, chapters done, teacher. */
+(function () {
+  'use strict';
+  var E = window.ERP; if (!E) return;
+  var S = E.S, esc = E.esc, $ = E.$, $$ = E.$$, VIEWS = E.VIEWS;
+  VIEWS.syllabusboard = function (v) {
+    var F = S.sbF = S.sbF || { classId: '' };
+    var cls = ((S.boot.lookups && S.boot.lookups.classes) || []);
+    v.innerHTML = E.page('Teaching', 'Syllabus progress', '<a class="btn" href="#/plans">Chapters &amp; lesson plans</a>', 'How much of each subject’s syllabus is covered in every class. Teachers tick chapters Started / Done in the teacher app; parents see the same progress in the parent app (Study ▸ Syllabus). Chapters are added in Weekly lesson plan ▸ Syllabus, or by the teacher from the app.') +
+      '<section class="card row" style="gap:10px;align-items:flex-end"><label>Class<select id="sc"><option value="">All classes</option>' + cls.map(function (c) { return '<option value="' + c.id + '"' + (c.id === F.classId ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label></section><div id="sb"><div class="card muted">Loading…</div></div>';
+    $('#sc', v).onchange = function () { F.classId = this.value; VIEWS.syllabusboard(v); };
+    E.call('syllabus.board', F).then(function (d) {
+      var bar = function (p) { if (p == null) return '<span class="muted small">no chapters yet</span>'; var col = p >= 75 ? '#1d8a4a' : p >= 40 ? '#e0901b' : '#C8161E'; return '<div style="display:flex;align-items:center;gap:8px;min-width:160px"><div style="flex:1;height:8px;border-radius:9px;background:#f1ebe6;overflow:hidden"><i style="display:block;height:100%;width:' + p + '%;background:' + col + '"></i></div><b style="width:42px;text-align:right">' + p + '%</b></div>'; };
+      var withCh = d.rows.filter(function (r) { return r.total; }), avg = withCh.length ? Math.round(withCh.reduce(function (a, r) { return a + r.pct; }, 0) / withCh.length) : null;
+      $('#sb', v).innerHTML = E.tiles([['Average covered', avg == null ? '—' : avg + '%', 'g'], ['Class–subjects', d.rows.length], ['Without chapters', d.noSyllabus, d.noSyllabus ? 'r' : '']]) +
+        '<section class="card">' + E.table(['Class', 'Subject', 'Teacher', 'Covered', 'Chapters done', 'Last done'], d.rows.map(function (r) { return [esc(r.section), esc(r.subject), esc(r.teacher), bar(r.pct), r.total ? r.done + ' / ' + r.total : '—', r.last ? E.d(r.last) : '']; }), { empty: 'No teacher is given a class and subject yet (Who teaches what).' }) + '</section>';
+    }).catch(function (r) { E.fail($('#sb', v), r); });
+  };
+})();

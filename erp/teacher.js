@@ -43,8 +43,8 @@
       return Promise.all([call('exams.mine', {}).catch(function () { return []; }), call('app.me', {}).catch(function () { return {}; })]).then(function (x) { S.classes = x[0]; S.F = x[1].features || {}; S.wishes = x[1].wishes || []; shell(); });
     }).catch(function (r) { if (r.code === 'must_change') return changePw(true); login(r.code === 'no_session' ? '' : r.error); });
   }
-  var TABS = [['today', 'home', 'Today', ''], ['att', 'check', 'Attendance', 'attendance'], ['lms', 'book', 'Homework', 'homework'], ['marks', 'pen', 'Marks', 'marks'], ['me', 'user', 'Me', '']];
-  function on(f) { return !S.F || S.F[f] !== false; }
+  var TABS = [['today', 'home', 'Today', ''], ['att', 'check', 'Attendance', 'attendance'], ['lms', 'book', 'Homework', 'study'], ['marks', 'pen', 'Marks', 'marks'], ['me', 'user', 'Me', '']];
+  function on(f) { if (f === 'study') return on('homework') || on('syllabus'); return !S.F || S.F[f] !== false; }
   function shell() {
     document.body.classList.add('pa', 'v2'); document.body.classList.remove('more');
     var h = new Date().getHours(), hi = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
@@ -163,12 +163,13 @@
       var opts = []; cl.forEach(function (c) { c.subjects.forEach(function (s) { opts.push({ k: c.sectionId + '|' + s.id, t: c.name + ' · ' + s.name, sectionId: c.sectionId, subjectId: s.id }); }); });
       if (!opts.length) { v.innerHTML = '<div class="card muted">No class or subject is given to you yet (Who teaches what).</div>'; return; }
       var cur = S.lms ? S.lms.sectionId + '|' + S.lms.subjectId : opts[0].k, o = opts.filter(function (x) { return x.k === cur; })[0] || opts[0]; S.lms = { sectionId: o.sectionId, subjectId: o.subjectId };
-      var view = S.sub || 'posts';
-      v.innerHTML = '<div class="card" style="padding:10px"><select id="cs" style="margin:0">' + opts.map(function (x) { return '<option value="' + x.k + '"' + (x.k === o.k ? ' selected' : '') + '>' + esc(x.t) + '</option>'; }).join('') + '</select><div class="seg" style="margin-top:8px"><button data-s="posts" class="' + (view === 'posts' ? 'on' : '') + '">Posts</button><button data-s="new" class="' + (view === 'new' ? 'on' : '') + '">+ New</button><button data-s="doubts" class="' + (view === 'doubts' ? 'on' : '') + '">Doubts</button></div></div><div id="lb"></div>';
+      var view = S.sub || (on('homework') ? 'posts' : 'syl');
+      v.innerHTML = '<div class="card" style="padding:10px"><select id="cs" style="margin:0">' + opts.map(function (x) { return '<option value="' + x.k + '"' + (x.k === o.k ? ' selected' : '') + '>' + esc(x.t) + '</option>'; }).join('') + '</select><div class="seg" style="margin-top:8px"><button data-s="posts" class="' + (view === 'posts' ? 'on' : '') + '">Posts</button><button data-s="new" class="' + (view === 'new' ? 'on' : '') + '">+ New</button><button data-s="doubts" class="' + (view === 'doubts' ? 'on' : '') + '">Doubts</button>' + (on('syllabus') ? '<button data-s="syl" class="' + (view === 'syl' ? 'on' : '') + '">Syllabus</button>' : '') + '</div></div><div id="lb"></div>';
       $('#cs').onchange = function () { var k = this.value.split('|'); S.lms = { sectionId: k[0], subjectId: k[1] }; lms(v); };
       $$('[data-s]', v).forEach(function (b) { b.onclick = function () { S.sub = b.getAttribute('data-s'); lms(v); }; });
       var lb = $('#lb');
       if (view === 'new') return newPost(lb);
+      if (view === 'syl') return tSyllabus(lb);
       call('lms.class', S.lms).then(function (d) {
         if (view === 'doubts') {
           lb.innerHTML = d.doubts.map(function (q) { return '<div class="card"><div class="row sp"><b>' + esc(q.student) + '</b><span class="pill ' + (q.status === 'answered' ? 'g' : 'y') + '">' + (q.status === 'answered' ? 'Answered' : 'Waiting') + '</span></div>' + q.thread.map(function (m) { return '<div class="bub ' + (m.from === 'parent' ? 'them' : 'me') + '">' + esc(m.text) + '<div class="muted small">' + P.d(m.at) + '</div></div>'; }).join('') + '<div class="row"><input data-a="' + q.id + '" placeholder="Answer…" style="flex:1;margin:0"><button class="btn small primary" data-as="' + q.id + '">Send</button></div></div>'; }).join('') || '<div class="card muted">No doubts yet.</div>';
@@ -179,6 +180,31 @@
         $$('[data-ck]', lb).forEach(function (b) { b.onclick = function () { check(lb, b.getAttribute('data-ck')); }; });
       }).catch(function (r) { fail(lb, r); });
     }).catch(function (r) { fail(v, r); });
+  }
+  /** Syllabus completion: tick each chapter Started / Done for this class and subject. */
+  function tSyllabus(lb) {
+    var sec = (S.classes || []).filter(function (c) { return c.sectionId === S.lms.sectionId; })[0] || {};
+    lb.innerHTML = '<div class="card muted">Loading…</div>';
+    call('lessons.syllabus', { classId: sec.classId, subjectId: S.lms.subjectId, sectionId: S.lms.sectionId }).then(function (d) {
+      var pct = (d.sections[0] || {}).pct || 0;
+      if (!d.chapters.length) {
+        lb.innerHTML = '<div class="card"><h2 class="h">' + P.ic('chart', 18) + ' Syllabus</h2><p class="muted small">No chapters added for this class and subject yet. Type one chapter per line (you can add “| 8 T1” after a name for 8 periods in Term 1).</p><textarea id="stx" rows="8" placeholder="1. Nouns\n2. Pronouns | 6 T1\n3. Verbs"></textarea><button class="btn primary block" id="ssv" style="margin-top:10px">Save chapters</button></div>';
+        $('#ssv', lb).onclick = function () { var b = this; if (!$('#stx', lb).value.trim()) return; P.busy(b, true); call('lessons.saveSyllabus', { classId: sec.classId, subjectId: S.lms.subjectId, text: $('#stx', lb).value }).then(function () { toast('Chapters saved'); tSyllabus(lb); }).catch(function (r) { P.busy(b, false); toast(r.error); }); };
+        return;
+      }
+      var done = d.chapters.filter(function (c) { return c.status[S.lms.sectionId] === 'done'; }).length;
+      lb.innerHTML = '<div class="card"><div class="row sp"><h2 class="h" style="margin:0">' + P.ic('chart', 18) + ' Syllabus</h2><b style="font:900 22px Montserrat,sans-serif;color:#1d8a4a" id="spc">' + pct + '%</b></div><div class="bar" style="height:9px"><i id="sbar" style="width:' + pct + '%;background:linear-gradient(90deg,#1d8a4a,#38b26a)"></i></div><div class="muted small" style="margin-top:6px" id="sdn">' + done + ' of ' + d.chapters.length + ' chapters done · parents see this in their app</div></div>' +
+        '<div class="card">' + d.chapters.map(function (c) { var st = c.status[S.lms.sectionId] || ''; return '<div class="tch"><span class="chn" style="flex:none;width:30px;height:30px;border-radius:9px;background:#f4eee9;display:flex;align-items:center;justify-content:center;font:800 12px Montserrat">' + c.no + '</span><b style="flex:1;font-size:14px">' + esc(c.name) + (c.term ? ' <span class="muted small">' + esc(c.term) + '</span>' : '') + '</b><span class="tb" data-ch="' + c.id + '"><button class="s' + (st === 'started' ? ' on' : '') + '" data-v="started">Started</button><button class="d' + (st === 'done' ? ' on' : '') + '" data-v="done">Done</button></span></div>'; }).join('') + '</div>';
+      $$('[data-ch]', lb).forEach(function (g) { $$('button', g).forEach(function (b) { b.onclick = function () {
+        var v2 = b.classList.contains('on') ? '' : b.getAttribute('data-v');
+        call('lessons.setChapter', { sectionId: S.lms.sectionId, chapterId: g.getAttribute('data-ch'), status: v2 }).then(function (r) {
+          $$('button', g).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-v') === v2); });
+          $('#spc', lb).textContent = r.pct + '%'; $('#sbar', lb).style.width = r.pct + '%';
+          var dn = $$('.tch .d.on', lb).length; $('#sdn', lb).textContent = dn + ' of ' + d.chapters.length + ' chapters done · parents see this in their app';
+          toast(v2 === 'done' ? 'Marked done ✓' : v2 === 'started' ? 'Marked started' : 'Cleared');
+        }).catch(function (r) { toast(r.error); });
+      }; }); });
+    }).catch(function (r) { fail(lb, r); });
   }
   function newPost(lb) {
     var files = [], tomorrow = new Date(Date.now() + 86400000 + 330 * 60000).toISOString().slice(0, 10);

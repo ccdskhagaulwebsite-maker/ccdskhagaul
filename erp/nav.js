@@ -63,6 +63,7 @@
     ['sec', 'Teaching'],
     ['timetable', 'Timetable', IC.cal, 'timetable'],
     ['plans', 'Weekly lesson plan', I.learn, 'lessons'],
+    ['syllabusboard', 'Syllabus progress', IC.grid, 'lessons'],
     ['approvals', 'Plan approvals', IC.check, 'lessons'],
     ['observation', 'Classroom observation', IC.check, function () { return heads() || (staffish() && can('lessons')); }],
     ['lms', 'LMS class', I.learn, 'lessons'],

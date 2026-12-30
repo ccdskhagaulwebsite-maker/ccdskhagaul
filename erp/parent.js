@@ -56,8 +56,8 @@
       });
     }).catch(function (r) { if (r.code === 'no_session' || r.code === 'must_change') { if (r.code === 'must_change') { S.user = S.user || {}; return changePw(true); } return login(); } login(r.error); });
   }
-  var TABS = [['home', 'home', 'Home', ''], ['study', 'book', 'Study', 'homework'], ['tests', 'test', 'Tests', 'tests'], ['results', 'trophy', 'Results', 'results'], ['more', 'grid', 'More', '']];
-  function on(f) { return !S.F || S.F[f] !== false; }
+  var TABS = [['home', 'home', 'Home', ''], ['study', 'book', 'Study', 'study'], ['tests', 'test', 'Tests', 'tests'], ['results', 'trophy', 'Results', 'results'], ['more', 'grid', 'More', '']];
+  function on(f) { if (f === 'study') return on('homework') || on('syllabus'); return !S.F || S.F[f] !== false; }
   function greet() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
   function shell() {
     document.body.classList.add('pa', 'v2');
@@ -83,7 +83,7 @@
     var k = S.kid, d = k.dues || { total: 0 }, due = (d.total || 0) + (d.lateFine || 0);
     var wish = (S.wishes || []).filter(function (w) { return !w.studentId || w.studentId === k.id || w.kind !== 'student'; });
     var Q = [['more:att', 'check', 'Attendance', 'attendance', 'g'], ['study', 'book', 'Homework', 'homework', 'r'], ['more:tt', 'table', 'Timetable', 'timetable', 'b'], ['results', 'trophy', 'Results', 'results', 'y'],
-      ['more:fees', 'card', 'Fees', 'feeSummary', 'p'], ['more:cal', 'cal', 'Calendar', 'calendar', 't'], ['more:bus', 'bus', 'Bus', 'bus', 'o'], ['more:photos', 'photo', 'Photos', 'photos', 'k'],
+      ['study:syl', 'chart', 'Syllabus', 'syllabus', 'p'], ['more:fees', 'card', 'Fees', 'feeSummary', 'k'], ['more:cal', 'cal', 'Calendar', 'calendar', 't'], ['more:bus', 'bus', 'Bus', 'bus', 'o'], ['more:photos', 'photo', 'Photos', 'photos', 'k'],
       ['more:online', 'video', 'Online class', 'online', 'b'], ['more:lib', 'lib', 'Library', 'library', 'g'], ['more:req', 'mail', 'Write to School', 'writeToSchool', 'r'], ['tests', 'test', 'Tests', 'tests', 'p']].filter(function (q) { return on(q[3]); }).slice(0, 8);
     v.innerHTML = (wish.length ? wish.map(function (w) { return '<div class="wish ' + (w.kind === 'anniversary' ? 'ann' : '') + '"><div class="conf" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="wem">' + ({ student: '🎂', father: '🎂', mother: '🎂', anniversary: '💐' }[w.kind] || '🎉') + '</div><div><div class="wt">' + ({ student: 'Happy Birthday!', father: 'Happy Birthday!', mother: 'Happy Birthday!', anniversary: 'Happy Anniversary!' }[w.kind] || 'Best wishes!') + '</div><div class="wx">' + esc(w.text) + '</div></div></div>'; }).join('') : '') +
       (on('fees') ? '<div class="fee"><div class="row sp"><span class="fl">' + P.ic('rupee', 16) + ' Fee due now</span>' + (d.lateFine ? '<span class="pill r">incl. late fine ' + P.rs(d.lateFine) + '</span>' : (due ? '' : '<span class="pill g">All clear</span>')) + '</div><div class="big">' + P.rs(due) + '</div><div class="fsub">' + (d.total ? 'For ' + esc((d.months || []).join(', ')) : 'Nothing due right now — thank you!') + (d.outstanding > d.total ? '<br>Rest of the session ' + P.rs(d.outstanding - d.total) : '') + '</div>' +
@@ -123,12 +123,35 @@
   function openData(mime, b64) { var bin = atob(b64), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); var url = URL.createObjectURL(new Blob([a], { type: mime })); window.open(url, '_blank'); }
 
   /* ---------- study (homework, notes, doubts) ---------- */
+  /** Syllabus: every subject with a progress ring, open one to see its chapters. */
+  function syllabus(v) {
+    var k = S.kid;
+    if (!on('syllabus')) { v.innerHTML = '<div class="card muted">Not available.</div>'; return; }
+    call('app.syllabus', { studentId: k.id }).then(function (d) {
+      var seg = on('homework') ? '<div class="card" style="padding:10px"><div class="seg"><button data-s="posts">Homework &amp; notes</button><button data-s="doubts">Doubts</button><button data-s="syl" class="on">Syllabus</button></div></div>' : '';
+      var ring = function (p, sz) { var r = 15.5, c = 2 * Math.PI * r, q = p == null ? 0 : p; return '<svg viewBox="0 0 36 36" width="' + sz + '" height="' + sz + '"><circle cx="18" cy="18" r="' + r + '" fill="none" stroke="#f1ebe6" stroke-width="4"/><circle cx="18" cy="18" r="' + r + '" fill="none" stroke="' + (q >= 75 ? '#1d8a4a' : q >= 40 ? '#e0901b' : '#C8161E') + '" stroke-width="4" stroke-linecap="round" stroke-dasharray="' + (c * q / 100) + ' ' + c + '" transform="rotate(-90 18 18)"/></svg>'; };
+      var open = S.sylOpen;
+      var subj = open ? d.subjects.filter(function (x) { return x.id === open; })[0] : null;
+      if (subj) {
+        v.innerHTML = seg + '<div class="card"><button class="backb" id="sbk">‹ All subjects</button><div class="row" style="gap:12px;margin-top:12px"><div class="rg">' + ring(subj.pct, 64) + '<b>' + (subj.pct == null ? '—' : subj.pct + '%') + '</b></div><div><h2 style="margin:0">' + esc(subj.name) + '</h2><div class="muted small">' + subj.done + ' of ' + subj.total + ' chapters done' + (subj.started ? ' · ' + subj.started + ' going on' : '') + '</div></div></div></div>' +
+          '<div class="card">' + (subj.chapters.map(function (c) { var st = c.status === 'done' ? ['g', '✓', 'Done' + (c.at ? ' · ' + P.d(c.at) : '')] : c.status === 'started' ? ['y', '▶', 'Being taught now'] : ['', '', 'Not started']; return '<div class="chr ' + (c.status || 'none') + '"><span class="chn">' + (st[1] || c.no) + '</span><div style="flex:1;min-width:0"><b>' + esc(c.name) + '</b><div class="muted small">' + (c.term ? (c.term === 'T1' ? 'Term 1' : 'Term 2') + ' · ' : '') + st[2] + '</div></div></div>'; }).join('') || '<p class="muted">The school has not put the chapters of this subject yet.</p>') + '</div>';
+        $('#sbk', v).onclick = function () { S.sylOpen = null; syllabus(v); };
+      } else {
+        v.innerHTML = seg + '<div class="card sylh"><div class="rg big">' + ring(d.overall, 92) + '<b>' + (d.overall == null ? '—' : d.overall + '%') + '</b></div><div><h2 style="margin:0">Syllabus covered</h2><div class="muted small">' + esc(k.name.split(' ')[0]) + '’s class, all subjects together. Tap a subject to see its chapters.</div></div></div>' +
+          '<div class="sylg">' + d.subjects.map(function (x) { return '<button class="sylc" data-sy="' + x.id + '"><div class="rg">' + ring(x.pct, 52) + '<b>' + (x.pct == null ? '—' : x.pct + '%') + '</b></div><div class="sn">' + esc(x.name) + '</div><div class="muted small">' + (x.total ? x.done + ' / ' + x.total + ' chapters' : 'Not added yet') + '</div></button>'; }).join('') + '</div>' +
+          (d.recent.length ? '<div class="card"><h2 class="h">' + P.ic('check', 18) + ' Recently completed</h2>' + d.recent.map(function (r) { return '<div class="item"><span><b>' + esc(r.chapter) + '</b><br><span class="muted small">' + esc(r.subject) + '</span></span><span class="amt muted small">' + P.d(r.at) + '</span></div>'; }).join('') + '</div>' : '');
+        $$('[data-sy]', v).forEach(function (b) { b.onclick = function () { S.sylOpen = b.getAttribute('data-sy'); syllabus(v); }; });
+      }
+      $$('[data-s]', v).forEach(function (b) { b.onclick = function () { S.sub = b.getAttribute('data-s'); S.sylOpen = null; study(v); }; });
+    }).catch(function (r) { fail(v, r); });
+  }
   function study(v) {
     var k = S.kid; v.innerHTML = '<div class="card muted">Loading…</div>';
+    if (S.sub === 'syl' || !on('homework')) return syllabus(v);
     call('app.study', { studentId: k.id }).then(function (d) {
       var subj = S.subj || '', view = S.sub || 'posts';
       var posts = d.posts.filter(function (p) { return !subj || p.subjectId === subj; });
-      v.innerHTML = '<div class="card" style="padding:10px"><div class="seg"><button data-s="posts" class="' + (view === 'posts' ? 'on' : '') + '">Homework &amp; notes</button><button data-s="doubts" class="' + (view === 'doubts' ? 'on' : '') + '">Doubts</button></div></div><div class="chips"><button class="chip' + (subj ? '' : ' on') + '" data-j="">All</button>' + d.subjects.map(function (s) { return '<button class="chip' + (subj === s.id ? ' on' : '') + '" data-j="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') + '</div><div id="sb"></div>';
+      v.innerHTML = '<div class="card" style="padding:10px"><div class="seg"><button data-s="posts" class="' + (view === 'posts' ? 'on' : '') + '">Homework &amp; notes</button><button data-s="doubts" class="' + (view === 'doubts' ? 'on' : '') + '">Doubts</button>' + (on('syllabus') ? '<button data-s="syl">Syllabus</button>' : '') + '</div></div><div class="chips"><button class="chip' + (subj ? '' : ' on') + '" data-j="">All</button>' + d.subjects.map(function (s) { return '<button class="chip' + (subj === s.id ? ' on' : '') + '" data-j="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') + '</div><div id="sb"></div>';
       $$('[data-s]', v).forEach(function (b) { b.onclick = function () { S.sub = b.getAttribute('data-s'); study(v); }; });
       $$('[data-j]', v).forEach(function (b) { b.onclick = function () { S.subj = b.getAttribute('data-j'); study(v); }; });
       var sb = $('#sb');

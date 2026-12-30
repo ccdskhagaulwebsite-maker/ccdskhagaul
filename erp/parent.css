@@ -111,3 +111,12 @@ body.v2{background:#F7F1EC;background-image:radial-gradient(1200px 400px at 50% 
 .ctl{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #f4eee9}.ctl:last-child{border-bottom:0}.ctl .sc{flex:none;width:58px;height:58px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;font:900 20px Montserrat,sans-serif}.ctl .sc small{font:700 10px Inter,sans-serif;margin-top:3px;opacity:.8}
 .sc.hi{background:#E5F6EC;color:#1d8a4a}.sc.mid{background:#FFF5D1;color:#9a6a00}.sc.lo{background:#FDE7E8;color:#C8161E}.sc.ab{background:#eee;color:#666}
 .bar{height:6px;border-radius:9px;background:#f1ebe6;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#B3141B,#e0313a)}
+
+/* syllabus */
+.rg{position:relative;flex:none;display:inline-flex}.rg b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 12px Montserrat,sans-serif}.rg.big b{font-size:20px}
+.sylh{display:flex;gap:14px;align-items:center}
+.sylg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.sylc{border:0;background:#fff;border-radius:20px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;text-align:center;box-shadow:0 1px 2px rgba(60,20,20,.04),0 8px 20px rgba(60,20,20,.06);font-family:Inter,sans-serif}.sylc .sn{font-weight:800;font-size:14px;color:#1A1414}
+.chr{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #f4eee9}.chr:last-child{border-bottom:0}.chn{flex:none;width:32px;height:32px;border-radius:10px;background:#f4eee9;color:#7a6e6b;display:flex;align-items:center;justify-content:center;font:800 13px Montserrat,sans-serif}
+.chr.done .chn{background:#E5F6EC;color:#1d8a4a}.chr.started .chn{background:#FFF5D1;color:#9a6a00}.chr.done b{color:#1d6b3a}
+.tch{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f4eee9}.tch:last-child{border-bottom:0}.tch .tb{display:flex;gap:4px;flex:none}.tch .tb button{border:1px solid #eee5df;background:#fff;border-radius:10px;padding:6px 9px;font:700 11.5px Inter,sans-serif;color:#7a6e6b;cursor:pointer}
+.tch .tb button.on.s{background:#FFF5D1;border-color:#ffe08a;color:#8a5d00}.tch .tb button.on.d{background:#1d8a4a;border-color:#1d8a4a;color:#fff}
