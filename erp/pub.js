@@ -25,6 +25,59 @@
       if (++tries < 40) setTimeout(poll, 500); else P._pushState = 'no phone code from Google after 20 seconds';
     })();
   };
+  /* ---------- pop-ups without the store app: iPhone (from the Home Screen) and computer browsers ---------- */
+  var FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  P.isIOS = function () { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); };
+  P.standalone = function () { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; };
+  /** 'native' (store app) · 'needHome' (iPhone, open from Safari: add to Home Screen first) · 'unsupported' · 'on' · 'blocked' · 'off' */
+  P.webPushState = function () {
+    if (P.native()) return 'native';
+    if (P.isIOS() && !P.standalone()) return 'needHome';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
+    if (Notification.permission === 'denied') return 'blocked';
+    var t = ''; try { t = localStorage.getItem('ccdsWebPush') || ''; } catch (e) {}
+    return Notification.permission === 'granted' && t ? 'on' : 'off';
+  };
+  P._webCfg = null;
+  P.webPushConfig = function () { return P._webCfg ? Promise.resolve(P._webCfg) : P.call('push.webConfig', {}).then(function (c) { P._webCfg = c; return c; }); };
+  function webToken(c) {
+    return navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).then(function (reg) {
+      return Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-messaging.js')]).then(function (m) {
+        var app = m[0].getApps().length ? m[0].getApp() : m[0].initializeApp(c.config);
+        return m[1].getToken(m[1].getMessaging(app), { vapidKey: c.vapidKey, serviceWorkerRegistration: reg });
+      });
+    });
+  }
+  /** Tap "Turn on" (must come from a tap): asks the phone / browser, then tells the ERP. */
+  P.webPushOn = function (call) {
+    return P.webPushConfig().then(function (c) {
+      if (!c || !c.on) throw { error: 'The school has not switched on pop-up notifications yet.' };
+      return Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') throw { error: p === 'denied' ? 'Notifications are blocked for this site. Allow them in the browser or phone settings, then try again.' : 'Notifications were not allowed.' };
+        return webToken(c);
+      }).then(function (t) {
+        if (!t) throw { error: 'Could not get a notification code. Please try again.' };
+        try { localStorage.setItem('ccdsWebPush', t); localStorage.setItem('ccdsPushToken', t); } catch (e) {}
+        return call('push.register', { token: t, platform: 'web' });
+      });
+    });
+  };
+  /** On every start: if pop-ups were already allowed here, refresh the code quietly (no question shown). */
+  P.webPushAuto = function (call) {
+    if (P.webPushState() !== 'on') return;
+    P.webPushConfig().then(function (c) { if (c && c.on) return webToken(c).then(function (t) { if (t) { try { localStorage.setItem('ccdsWebPush', t); localStorage.setItem('ccdsPushToken', t); } catch (e) {} return call('push.register', { token: t, platform: 'web' }); } }); }).catch(function () {});
+  };
+  /** A card for the app's menu: shows how to get pop-ups on this phone / computer. */
+  P.webPushCard = function (call, box) {
+    var st = P.webPushState(); if (st === 'native' || !box) return;
+    var msg = { needHome: 'To get school notifications on this iPhone, first add the app to the Home Screen: tap <b>Share</b> ▸ <b>Add to Home Screen</b>, then open it from the Home Screen and come back here. (Needs iOS 16.4 or newer.)', unsupported: 'This browser cannot show notifications. Use Chrome, Edge or Safari, or the CCDS Khagaul app.', blocked: 'Notifications are blocked for this site. Allow them in the browser or phone settings.', on: '✓ Pop-up notifications are on for this ' + (P.isIOS() ? 'iPhone' : 'device') + '.', off: 'Get a pop-up when the school sends a notice, a fee receipt, homework or marks.' }[st];
+    P.webPushConfig().then(function (c) {
+      if (!c || !c.on) { box.innerHTML = ''; return; }
+      box.innerHTML = '<div class="card"><b>🔔 Notifications</b><p class="muted small" style="margin:6px 0 0">' + msg + '</p>' + (st === 'off' ? '<button class="btn primary" id="wpon" style="margin-top:10px">Turn on notifications</button>' : '') + '<div id="wpr" class="small" style="margin-top:6px"></div></div>';
+      var b = box.querySelector('#wpon');
+      if (b) b.onclick = function () { b.disabled = true; b.textContent = 'Please wait…'; P.webPushOn(call).then(function () { P.webPushCard(call, box); }).catch(function (r) { b.disabled = false; b.textContent = 'Turn on notifications'; box.querySelector('#wpr').textContent = (r && r.error) || 'Could not turn on notifications.'; }); };
+    }).catch(function () { box.innerHTML = ''; });
+  };
   /** For ERP ▸ Phone app: what this phone says about notifications. */
   P.pushCheck = function () {
     var N = window.CCDSNative, out = { inApp: !!N, platform: 'web', plugin: !!N, permission: '', state: P._pushState || '', token: '' };
@@ -33,7 +86,7 @@
     return out;
   };
   /** Before signing out: this phone stops getting this login's notifications. */
-  P.pushOff = function (call) { if (!P.native()) return Promise.resolve(); var t = ''; try { t = localStorage.getItem('ccdsPushToken') || ''; } catch (e) {} return t ? call('push.unregister', { token: t }).catch(function () {}) : Promise.resolve(); };
+  P.pushOff = function (call) { var t = ''; try { t = localStorage.getItem('ccdsPushToken') || ''; } catch (e) {} try { localStorage.removeItem('ccdsWebPush'); } catch (e) {} return t ? call('push.unregister', { token: t }).catch(function () {}) : Promise.resolve(); };
   P.openNotifSettings = function () { try { window.CCDSNative.openSettings(); } catch (e) {} };
   /** Line icons for the phone apps (24×24, stroke = currentColor). */
   var ICONS = {

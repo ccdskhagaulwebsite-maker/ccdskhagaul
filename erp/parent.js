@@ -50,7 +50,7 @@
       S.user = u; if (u.kind !== 'pa') return signOut();
       if (u.mustChange) return changePw(true);
       return call('app.home', {}).then(function (h) {
-        S.home = h; S.kids = h.children || []; S.unread = h.unread || 0; P.pushInit(call);
+        S.home = h; S.kids = h.children || []; S.unread = h.unread || 0; P.pushInit(call); P.webPushAuto(call);
         var go = P.q('go'), kid = P.q('kid'); if (go && !S._went) { S._went = true; var gx = go.split(':'); S.tab = gx[0]; S.sub = gx[1] || null; if (kid) S.kid = (h.children || []).filter(function (c) { return c.id === kid; })[0] || S.kid; try { history.replaceState(null, '', location.pathname); } catch (e) {} }
          S.wts = h.writeToSchool !== false; S.F = h.features || {}; S.wishes = h.wishes || [];
         var keep = S.kid && S.kids.filter(function (k) { return k.id === S.kid.id; })[0];
@@ -312,9 +312,10 @@
   function more(v) {
     var sub = S.sub;
     if (!sub) {
-      v.innerHTML = '<div class="card menu">' + MORE.filter(function (m) { return !m[3] || on(m[3]); }).map(function (m, i) { return '<div class="mi" data-m="' + m[0] + '"><span class="ni ' + 'grbyopktg'.charAt(i % 9) + '">' + P.ic(m[1], 19) + '</span><b>' + m[2] + '</b>' + P.ic('chev', 18) + '</div>'; }).join('') + '</div><div class="card menu"><a class="mi" href="privacy.html"><span class="ni b">' + P.ic('shield', 19) + '</span><b>Privacy Policy</b>' + P.ic('chev', 18) + '</a><div class="mi" id="so"><span class="ni r">' + P.ic('out', 19) + '</span><b>Sign out</b></div></div><p class="muted small" style="text-align:center;margin:14px 0 0">CHRIST CHURCH DIOCESAN SCHOOL, KHAGAUL</p>';
+      v.innerHTML = '<div id="wpbox"></div><div class="card menu">' + MORE.filter(function (m) { return !m[3] || on(m[3]); }).map(function (m, i) { return '<div class="mi" data-m="' + m[0] + '"><span class="ni ' + 'grbyopktg'.charAt(i % 9) + '">' + P.ic(m[1], 19) + '</span><b>' + m[2] + '</b>' + P.ic('chev', 18) + '</div>'; }).join('') + '</div><div class="card menu"><a class="mi" href="privacy.html"><span class="ni b">' + P.ic('shield', 19) + '</span><b>Privacy Policy</b>' + P.ic('chev', 18) + '</a><div class="mi" id="so"><span class="ni r">' + P.ic('out', 19) + '</span><b>Sign out</b></div></div><p class="muted small" style="text-align:center;margin:14px 0 0">CHRIST CHURCH DIOCESAN SCHOOL, KHAGAUL</p>';
       $$('[data-m]', v).forEach(function (r) { r.onclick = function () { S.sub = r.getAttribute('data-m'); shell(); }; });
       $('#so').onclick = function () { if (confirm('Sign out of the parent app?')) signOut(); };
+      P.webPushCard(call, $('#wpbox'));
       return;
     }
     if (sub === 'pw') return changePw(false);

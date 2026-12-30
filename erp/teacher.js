@@ -40,7 +40,7 @@
     call('auth.me', {}).then(function (u) {
       S.user = u; if (u.kind === 'pa') return signOut();
       if (u.mustChange) return changePw(true);
-      return Promise.all([call('exams.mine', {}).catch(function () { return []; }), call('app.me', {}).catch(function () { return {}; })]).then(function (x) { S.classes = x[0]; S.F = x[1].features || {}; S.wishes = x[1].wishes || []; P.pushInit(call); shell(); });
+      return Promise.all([call('exams.mine', {}).catch(function () { return []; }), call('app.me', {}).catch(function () { return {}; })]).then(function (x) { S.classes = x[0]; S.F = x[1].features || {}; S.wishes = x[1].wishes || []; P.pushInit(call); P.webPushAuto(call); shell(); });
     }).catch(function (r) { if (r.code === 'must_change') return changePw(true); login(r.code === 'no_session' ? '' : r.error); });
   }
   var TABS = [['today', 'home', 'Today', ''], ['att', 'check', 'Attendance', 'attendance'], ['lms', 'book', 'Homework', 'study'], ['marks', 'pen', 'Marks', 'marks'], ['me', 'user', 'Me', '']];
@@ -335,8 +335,8 @@
       $$('[data-ps]', v).forEach(function (r) { r.onclick = function () { slip(r.getAttribute('data-ps')); }; });
       wireTail();
     }).catch(function (r) { fail(v, r); });
-    function tail() { return '<div class="card"><div class="item" style="cursor:pointer" id="cp"><span style="font-size:20px">🔑</span><b>Change password</b><span class="amt muted">›</span></div><a class="item" href="privacy.html" style="color:inherit;text-decoration:none"><span style="font-size:20px">🛡️</span><b>Privacy Policy &amp; duties</b><span class="amt muted">›</span></a><div class="item" style="cursor:pointer" id="so"><span style="font-size:20px">↩</span><b>Sign out</b></div></div>'; }
-    function wireTail() { $('#cp').onclick = function () { changePw(false); }; $('#so').onclick = function () { if (confirm('Sign out?')) signOut(); }; }
+    function tail() { return '<div id="wpbox"></div><div class="card"><div class="item" style="cursor:pointer" id="cp"><span style="font-size:20px">🔑</span><b>Change password</b><span class="amt muted">›</span></div><a class="item" href="privacy.html" style="color:inherit;text-decoration:none"><span style="font-size:20px">🛡️</span><b>Privacy Policy &amp; duties</b><span class="amt muted">›</span></a><div class="item" style="cursor:pointer" id="so"><span style="font-size:20px">↩</span><b>Sign out</b></div></div>'; }
+    function wireTail() { P.webPushCard(call, $('#wpbox')); $('#cp').onclick = function () { changePw(false); }; $('#so').onclick = function () { if (confirm('Sign out?')) signOut(); }; }
   }
   function slip(month) {
     var v = $('#v'); v.innerHTML = '<div class="card muted">Loading…</div>';
