@@ -152,4 +152,27 @@
       if (!f) return null; f.studentId = studentId; return E.call('life.addNote', f, null, f.informParent ? 'Saved and sent to the parent' : 'Saved');
     });
   };
+
+  /* Every list table can be sorted: click a column heading (again to reverse). Numbers, ₹ amounts, % and dates
+     (dd-mm-yyyy) sort as values; rows that span the whole table (totals, "nothing here") stay at the bottom. */
+  (function () {
+    var hit = function (t) { var th = t && t.closest && t.closest('th'); if (!th) return null; var tb = th.closest('table'); if (!tb || tb.classList.contains('nosort') || !tb.closest('.tablebox') || !th.closest('thead')) return null; return { th: th, table: tb }; };
+    var val = function (td) {
+      var s = (td ? td.textContent : '').trim(), m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+      if (m) return { n: Number(m[3] + ('0' + m[2]).slice(-2) + ('0' + m[1]).slice(-2)) };
+      var c = s.replace(/[₹,%\s]/g, ''); if (c !== '' && /^-?\d+(\.\d+)?$/.test(c)) return { n: Number(c) };
+      return { s: s.toLowerCase() };
+    };
+    document.addEventListener('mouseover', function (e) { var h = hit(e.target); if (h && !h.th.classList.contains('sortable') && h.th.textContent.trim()) { h.th.classList.add('sortable'); h.th.title = h.th.title || 'Click to sort'; } });
+    document.addEventListener('click', function (e) {
+      var h = hit(e.target); if (!h || !h.th.textContent.trim() || e.target.closest('button,a,input,select')) return;
+      var row = h.th.parentNode, idx = Array.prototype.indexOf.call(row.children, h.th), body = h.table.tBodies[0]; if (!body || idx < 0) return;
+      var dir = h.th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+      Array.prototype.forEach.call(row.children, function (x) { x.removeAttribute('aria-sort'); });
+      h.th.setAttribute('aria-sort', dir === 1 ? 'ascending' : 'descending');
+      var rows = Array.prototype.slice.call(body.rows), keep = rows.filter(function (r) { return r.cells.length === 1 || r.querySelector('td[colspan]'); }), list = rows.filter(function (r) { return keep.indexOf(r) < 0; });
+      list.sort(function (a, b) { var x = val(a.cells[idx]), y = val(b.cells[idx]); if (x.n != null && y.n != null) return (x.n - y.n) * dir; if (x.n != null) return -1 * dir; if (y.n != null) return dir; return (x.s || '').localeCompare(y.s || '', 'en', { numeric: true }) * dir; });
+      list.concat(keep).forEach(function (r) { body.appendChild(r); });
+    });
+  })();
 })();

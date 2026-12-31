@@ -80,7 +80,7 @@
     if (!EMBED) { var inApp = false; try { inApp = localStorage.getItem('ccdsApp') === '1'; } catch (e) {}  if (inApp) { location.replace('/app/' + (msg ? '?m=' + encodeURIComponent(msg) : '')); return; } }
     if (EMBED) { app.innerHTML = '<div class="boot">' + esc(msg || 'Please sign in to the CCDS Teacher app again.') + '</div>'; try { parent.postMessage({ ccds: 'signin' }, location.origin); } catch (e) {} return; }
     app.innerHTML = '<div class="login"><form class="card" id="f" autocomplete="on">' +
-      '<div class="brand" style="margin-bottom:22px"><div class="logo">CCDS</div><b>CHRIST CHURCH DIOCESAN SCHOOL,<br>KHAGAUL</b></div>' +
+      '<div class="brand" style="margin-bottom:22px"><img src="logo.png" alt="School crest" width="64" height="64" style="flex:none;object-fit:contain"><b>CHRIST CHURCH DIOCESAN SCHOOL,<br>KHAGAUL</b></div>' +
       '<h1 style="font-size:24px">School ERP</h1><p class="muted" style="margin:4px 0 20px">Sign in with your staff username.</p>' +
       '<div class="grid" style="gap:12px"><label>Username<input name="u" autocomplete="username" required autofocus></label>' +
       '<label>Password<input name="p" type="password" autocomplete="current-password" required></label></div>' +
@@ -104,7 +104,7 @@
 
   function renderChangePassword() {
     app.innerHTML = '<div class="login"><form class="card" id="f">' +
-      '<div class="brand" style="margin-bottom:18px"><div class="logo">CCDS</div><b>Welcome, ' + esc(S.user.name) + '</b></div>' +
+      '<div class="brand" style="margin-bottom:18px"><img src="logo.png" alt="School crest" width="56" height="56" style="flex:none;object-fit:contain"><b>Welcome, ' + esc(S.user.name) + '</b></div>' +
       '<h1 style="font-size:22px">Choose your own password</h1><p class="muted" style="margin:4px 0 18px">You signed in with a temporary password. Set a new one to continue — at least 8 characters with letters and numbers.</p>' +
       '<div class="grid" style="gap:12px"><label>Temporary / current password<input name="o" type="password" autocomplete="current-password" required></label>' +
       '<label>New password<input name="n" type="password" autocomplete="new-password" required minlength="8"></label>' +
@@ -726,9 +726,10 @@
         tb.className = 'tablebox';
         tb.innerHTML = r.data.length ? '<table><thead><tr>' + def.fields.map(function (f) { return '<th>' + esc(f[1]) + '</th>'; }).join('') + '<th>Status</th><th></th></tr></thead><tbody>' + r.data.map(function (row) {
           var off = row.active === false || row.active === 'FALSE' || row.active === 'false';
-          return '<tr' + (off ? ' style="color:var(--mute)"' : '') + '>' + def.fields.map(function (f) { return '<td>' + esc(display(f, row[f[0]])) + '</td>'; }).join('') + '<td>' + (row.active === undefined ? '' : off ? 'Off' : 'On') + '</td><td style="white-space:nowrap">' + (edit ? '<button class="btn small" data-ed="' + esc(row.id) + '">Edit</button> ' + (row.active === undefined ? '' : '<button class="btn small" data-on="' + esc(row.id) + '" data-v="' + (off ? '1' : '0') + '">' + (off ? 'Switch on' : 'Switch off') + '</button>') : '') + '</td></tr>';
+          return '<tr' + (off ? ' style="color:var(--mute)"' : '') + '>' + def.fields.map(function (f) { return '<td>' + esc(display(f, row[f[0]])) + '</td>'; }).join('') + '<td>' + (row.active === undefined ? '' : off ? 'Off' : 'On') + '</td><td style="white-space:nowrap">' + (edit ? '<button class="btn small" data-ed="' + esc(row.id) + '">Edit</button> ' + (row.active === undefined ? '' : '<button class="btn small" data-on="' + esc(row.id) + '" data-v="' + (off ? '1' : '0') + '">' + (off ? 'Switch on' : 'Switch off') + '</button>') + ' <button class="btn small ghost" data-del="' + esc(row.id) + '" title="Delete — only if nothing uses it yet" aria-label="Delete ' + esc(row.name || '') + '" style="color:var(--red-d)">Delete</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table>' : '<p class="muted">Nothing added yet.</p>';
         $$('[data-ed]', v).forEach(function (b) { b.onclick = function () { var row = r.data.filter(function (x) { return x.id === b.getAttribute('data-ed'); })[0]; var f = $('#f', v); f.id.value = row.id; def.fields.forEach(function (fd) { if (f[fd[0]]) f[fd[0]].value = row[fd[0]] == null ? '' : String(row[fd[0]]); }); $('#ft', v).textContent = 'Edit ' + (row.name || ''); f.scrollIntoView({ behavior: 'smooth' }); }; });
+        $$('[data-del]', v).forEach(function (b) { b.onclick = function () { var row = r.data.filter(function (x) { return x.id === b.getAttribute('data-del'); })[0] || {}; if (!confirm('Delete “' + (row.name || '') + '” from ' + def.label + '?\n\nThis works only if nothing uses it yet. If it is already used, switch it off instead.')) return; api('masters.delete', { table: cur, id: row.id }).then(function (x) { if (!x.ok) { alert(x.error); return; } toast('Deleted'); refreshBoot().then(function () { L = S.boot.lookups; lookupList = { wings: L.wings, classes: L.classes }; load(); }); }); }; });
         $$('[data-on]', v).forEach(function (b) { b.onclick = function () { api('masters.setActive', { table: cur, id: b.getAttribute('data-on'), active: b.getAttribute('data-v') === '1' }).then(function (x) { if (!x.ok) toast(x.error); else { toast('Saved'); refreshBoot().then(load); } }); }; });
       });
       var f = $('#f', v);

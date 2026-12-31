@@ -36,6 +36,69 @@
       img.src = url;
     });
   }
+  /** Students ▸ Import from Excel: the office's corrected student file (or any sheet with the same headings).
+      Step 1 reads the file and checks every row (nothing saved); step 2 saves. */
+  var IMP_COLS = { admissionNo: ['admission no.', 'admission no', 'adm no', 'adm. no.'], checkStatus: ['check status'], name: ['student name', 'name'], gender: ['gender'], dob: ['date of birth', 'dob'],
+    admittedOn: ['admission date', 'date of admission'], className: ['class'], section: ['section'], feeGroup: ['old / new student', 'fee group'], category: ['category'], religion: ['religion'], nationality: ['nationality'],
+    house: ['house'], bloodGroup: ['blood group'], birthPlace: ['birth place'], motherTongue: ['mother tongue'], aadhaar: ['aadhaar no.', 'aadhaar'], pen: ['pen no.', 'pen'], apaar: ['apaar id', 'apaar'],
+    mobile: ['student / home mobile', 'student mobile', 'mobile'], email: ['email', 'student email'], address: ['address'], city: ['city'], state: ['state'], pincode: ['pin code', 'pincode'], permAddress: ['permanent address'],
+    fatherName: ['father name', "father's name"], fatherMobile: ['father mobile'], fatherOccupation: ['father occupation'], fatherQualification: ['father qualification'], fatherEmail: ['father email'],
+    motherName: ['mother name', "mother's name"], motherMobile: ['mother mobile'], motherOccupation: ['mother occupation'], motherQualification: ['mother qualification'], motherEmail: ['mother email'],
+    guardianName: ['guardian name'], guardianMobile: ['guardian mobile'], previousSchool: ['previous school'], status: ['status', 'student status', 'status 2026-27'] };
+  function importExcel() {
+    var m = E.modal('Import students from Excel', '<p class="small muted">Choose the corrected student file (<b>CCDS Student Data … for correction.xlsx</b>, or any Excel sheet with the same column headings). First every row is <b>checked</b> — nothing is saved until you press <b>Import</b>. Rows marked <b>Remove</b> or <b>Inactive</b>, and admission numbers already in the ERP, are skipped.</p>' +
+      '<input type="file" id="xf" accept=".xlsx"><div id="xr" style="margin-top:12px"></div>', [['go', 'Import', 'primary']], true);
+    var rows = [], checked = null;
+    var off = function () { m.close(); window.removeEventListener('hashchange', off); }; window.addEventListener('hashchange', off);
+    var res = $('#xr', m), btn = $('[data-b="go"]', m); btn.disabled = true;
+    function batches(list, dry, each) {
+      var out = [], i = 0;
+      return new Promise(function (ok, bad) {
+        (function next() {
+          if (i >= list.length) { ok(out); return; }
+          var part = list.slice(i, i + 60); each(i, list.length);
+          api('students.import', { rows: part, dryRun: dry }).then(function (r) { if (!r.ok) { bad(r); return; } out = out.concat(r.data.rows); i += 60; next(); }, bad);
+        })();
+      });
+    }
+    function report(list, done) {
+      var c = { ok: 0, skipped: 0, error: 0 }; list.forEach(function (r) { c[r.status]++; });
+      var real = function (r) { return r.notes.filter(function (n) { return !/^sibling/.test(n); }); };
+      var noted = list.filter(function (r) { return r.status !== 'ok' || real(r).length; });
+      res.innerHTML = E.tiles([[done ? 'Imported' : 'Ready to import', c.ok, c.ok ? 'g' : ''], ['Skipped', c.skipped], ['Cannot import', c.error, c.error ? 'r' : '']]) +
+        (noted.length ? '<div class="row" style="justify-content:space-between;margin-top:10px"><b>Worth a look (' + noted.length + ')</b><button class="btn small" id="xx">Excel</button></div><div class="tablebox" style="max-height:340px;overflow:auto;margin-top:6px">' +
+          E.table(['Adm. no.', 'Student', 'Result', 'What to check'], noted.slice(0, 500).map(function (r) { return [esc(r.adm), esc(r.name), r.status === 'ok' ? (done ? 'Imported' : 'Will import') : r.status === 'skipped' ? 'Skipped' : '<b style="color:var(--red-d)">Not imported</b>', esc(real(r).join('; '))]; })) + '</div>' : '') +
+        (done ? '<p class="small" style="margin-top:10px">Roll numbers were set alphabetically in each section. Next: <b>Upload many photos</b> to add the photos from your Photos folder.</p>' : '');
+      var xx = $('#xx', res); if (xx) xx.onclick = function () { E.xlsx('Student import check', 'Rows', ['Row', 'Adm. no.', 'Student', 'Class', 'Result', 'Notes'], noted.map(function (r) { return [r.line, r.adm, r.name, r.className || '', r.status, r.notes.join('; ')]; }), [1]); };
+    }
+    $('#xf', m).onchange = function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      if (!window.XLSX_MINI || !window.XLSX_MINI.read) { res.textContent = 'Excel reader missing — refresh the page (Ctrl+F5).'; return; }
+      res.innerHTML = '<p class="muted">Reading the file…</p>'; btn.disabled = true;
+      window.XLSX_MINI.read(f, 'Students').then(function (x) {
+        var hi = -1, map = {};
+        for (var i = 0; i < Math.min(x.rows.length, 15) && hi < 0; i++) { var r = x.rows[i] || []; if (r.some(function (c) { return /^admission no\.?$/i.test(String(c || '').trim()); })) hi = i; }
+        if (hi < 0) { res.innerHTML = '<p style="color:var(--red-d)">Could not find the heading row (a column called <b>Admission No.</b>) in sheet “' + esc(x.sheet) + '”.</p>'; return; }
+        (x.rows[hi] || []).forEach(function (h, ci) { var k = String(h || '').trim().toLowerCase(); Object.keys(IMP_COLS).forEach(function (key) { if (map[key] === undefined && IMP_COLS[key].indexOf(k) >= 0) map[key] = ci; }); });
+        rows = [];
+        for (var j = hi + 1; j < x.rows.length; j++) { var row = x.rows[j]; if (!row || !row.some(function (c) { return c !== undefined && c !== ''; })) continue;
+          var o = { line: j + 1 }; Object.keys(map).forEach(function (k) { var v = row[map[k]]; if (v !== undefined && v !== '') o[k] = v; }); if (o.name || o.admissionNo) rows.push(o); }
+        if (!rows.length) { res.innerHTML = '<p class="muted">No student rows found under the headings.</p>'; return; }
+        batches(rows, true, function (i, n) { res.innerHTML = '<p class="muted">Checking ' + Math.min(i + 60, n) + ' of ' + n + ' rows…</p><div class="bar"><i style="width:' + Math.round(i * 100 / n) + '%"></i></div>'; }).then(function (list) { checked = list; report(list, false); btn.disabled = !list.some(function (r) { return r.status === 'ok'; }); }, function (r) { res.textContent = (r && r.error) || 'Could not check the rows.'; });
+      }, function (e) { res.innerHTML = '<p style="color:var(--red-d)">' + esc(e && e.message || 'Could not read this file.') + '</p>'; });
+    };
+    m.on('go', function () {
+      if (!checked) return;
+      var todo = rows.filter(function (r, i) { return checked[i] && checked[i].status === 'ok'; });
+      if (!todo.length) return;
+      if (!confirm('Import ' + todo.length + ' student(s) now?')) return;
+      btn.disabled = true;
+      batches(todo, false, function (i, n) { res.innerHTML = '<p class="muted">Importing ' + Math.min(i + 60, n) + ' of ' + n + '…</p><div class="bar"><i style="width:' + Math.round(i * 100 / n) + '%"></i></div>'; })
+        .then(function (list) { return api('students.importDone', {}).then(function () { report(list, true); btn.textContent = 'Done'; btn.disabled = false; m.on('go', function () { m.close(); }); refreshList(); }); }, function (r) { res.textContent = (r && r.error) || 'Import stopped. Rows already saved stay; run it again to continue.'; btn.disabled = false; });
+    });
+    function refreshList() { if (location.hash.indexOf('#/students') === 0) { var v = $('#view'); if (v) VIEWS.students(v); } }
+  }
+
   /** Photo day / first loading: pick many photos named by admission no. ("2931 - SHIVIKA RAJ.jpg"). */
   function bulkPhotos() {
     var m = E.modal('Upload many photos', '<p class="small muted">Choose the photos (you can select a whole class folder\'s photos at once). Each file name must <b>start with the admission number</b>, for example <b>2931 - SHIVIKA RAJ.jpg</b> or <b>2931.jpg</b>. Photos are cropped to passport size automatically.</p>' +
@@ -76,17 +139,19 @@
     var Q = S.stuQ || {};
     S.stuQ = Q;
     var edit = can('students', 'edit');
-    v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">School</div><h1>Students</h1></div><div class="row"><span class="chip" id="nx">Next admission no. …</span>' + (edit ? '<button class="btn" id="bph">Upload many photos</button><a class="btn primary" href="#/student-new">+ Add student</a>' : '') + '</div></section>' +
+    v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">School</div><h1>Students</h1></div><div class="row"><span class="chip" id="nx">Next admission no. …</span>' + (edit ? '<button class="btn" id="bim">Import from Excel</button><button class="btn" id="bph">Upload many photos</button><a class="btn primary" href="#/student-new">+ Add student</a>' : '') + '</div></section>' +
       '<section class="card grid g4" style="gap:10px"><label>Show<select id="fst"><option value="active">Active students</option><option value="left">Inactive — left / TC</option></select></label><label>Class<select id="fc">' + opt(lk('classes'), Q.classId, 'Choose a class') + '</select></label><label>Section<select id="fs">' + opt(sections(Q.classId), Q.sectionId, 'All sections') + '</select></label>' +
       '<div id="lfx" class="grid g4" style="grid-column:1/-1;gap:10px;display:none"><label>Left from<input type="date" id="lf1"></label><label>Left up to<input type="date" id="lf2"></label><label>How they left<select id="lft"><option value="">All</option><option value="tc">TC issued</option><option value="tc_outside">TC given earlier / outside</option><option value="no_tc">Left without TC</option><option value="struck_off">Name struck off</option><option value="passed_out">Passed out</option><option value="cancelled">Admission cancelled</option><option value="other">Other</option></select></label><label>Name / adm. no. / mobile<input id="lfq"></label></div>' +
-      '<label class="row" id="fiw" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="fi" style="width:auto"' + (Q.incompleteOnly ? ' checked' : '') + '> Only incomplete profiles</label></section>' +
+      '<label>Sort by<select id="fso"><option value="roll">Section & roll no.</option><option value="name">Name A–Z</option><option value="adm">Admission no.</option><option value="newest">Newest admission first</option></select></label><label class="row" id="fiw" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="fi" style="width:auto"' + (Q.incompleteOnly ? ' checked' : '') + '> Only incomplete profiles</label></section>' +
       (edit ? '<div class="row" id="tools" style="display:none"><button class="btn" id="auto">Auto-assign sections…</button><button class="btn" id="rolls">Renumber roll numbers</button></div>' : '') +
       '<div id="sl" class="muted">Choose a class to see its students, or search above (Ctrl K).</div>';
     api('students.nextAdmissionNo', {}).then(function (r) { if (r.ok) $('#nx', v).textContent = 'Next admission no. ' + r.data.next; });
     if ($('#bph', v)) $('#bph', v).onclick = bulkPhotos;
+    if ($('#bim', v)) $('#bim', v).onclick = importExcel;
     Q.session = E.viewState() === 'running' ? '' : E.viewSession();
     function read() { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.incompleteOnly = $('#fi', v).checked; Q.lf1 = $('#lf1', v).value; Q.lf2 = $('#lf2', v).value; Q.lft = $('#lft', v).value; Q.lfq = $('#lfq', v).value.trim(); }
     $('#fst', v).value = Q.show || 'active';
+    $('#fso', v).value = Q.sort || 'roll'; $('#fso', v).onchange = function () { Q.sort = this.value; load(); };
     ['lf1', 'lf2', 'lft', 'lfq'].forEach(function (k) { if (Q[k]) $('#' + k, v).value = Q[k]; });
     function showMode() { var left = Q.show === 'left'; $('#lfx', v).style.display = left ? 'grid' : 'none'; $('#fiw', v).style.display = left ? 'none' : 'flex'; }
     showMode();
@@ -103,7 +168,12 @@
       var q = {}; ['classId', 'sectionId', 'incompleteOnly', 'session'].forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
       api('students.list', q).then(function (r) {
         if (!r.ok) { box.textContent = r.error; return; }
-        var rows = r.data.slice().sort(function (a, b) { return String(a.section).localeCompare(String(b.section)) || (Number(a.rollNo) || 999) - (Number(b.rollNo) || 999) || String(a.name).localeCompare(String(b.name)); });
+        var num = function (x) { var n = parseFloat(String(x).replace(/[^0-9.]/g, '')); return isNaN(n) ? 1e12 : n; };
+        var rows = r.data.slice().sort(function (a, b) {
+          if (Q.sort === 'name') return String(a.name).localeCompare(String(b.name), 'en', { numeric: true });
+          if (Q.sort === 'adm') return num(a.admissionNo) - num(b.admissionNo) || String(a.admissionNo).localeCompare(String(b.admissionNo));
+          if (Q.sort === 'newest') return String(b.admittedOn || '').localeCompare(String(a.admittedOn || '')) || num(b.admissionNo) - num(a.admissionNo);
+          return String(a.section).localeCompare(String(b.section)) || (Number(a.rollNo) || 999) - (Number(b.rollNo) || 999) || String(a.name).localeCompare(String(b.name)); });
         box.className = 'card tablebox';
         box.innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:8px"><b>' + rows.length + ' students <button class="btn small" id="sxl" style="margin-left:8px">Excel</button></b><span class="small muted">Boys ' + rows.filter(function (x) { return x.gender === 'Male'; }).length + ' · Girls ' + rows.filter(function (x) { return x.gender === 'Female'; }).length + '</span></div><table><thead><tr><th>Roll</th><th>Adm.</th><th>Name</th><th>Class</th><th>Father</th><th>Mobile</th><th>Profile</th></tr></thead><tbody>' +
           rows.map(function (s) { return '<tr><td>' + esc(s.rollNo || '') + '</td><td>' + esc(s.admissionNo) + '</td><td><a href="#/student?id=' + encodeURIComponent(s.id) + '"><b>' + esc(s.name) + '</b></a>' + (s.status && s.status !== 'active' ? ' <span class="pill">Left</span>' : '') + '</td><td>' + esc(s.className + (s.section ? '-' + s.section : '')) + '</td><td>' + esc(s.fatherName || '') + '</td><td>' + esc(s.mobile || '') + '</td><td>' + (s.missing ? '<span class="pill y" title="' + esc((s.missingList || []).join(', ')) + '">' + s.missing + ' missing</span>' : '<span class="pill g">Complete</span>') + '</td></tr>'; }).join('') + '</tbody></table>';
