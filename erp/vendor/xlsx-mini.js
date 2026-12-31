@@ -47,5 +47,44 @@
     ];
     return zip(files.map(function (f) { return { name: f[0], data: utf8(f[1]) }; }));
   }
-  window.XLSX_MINI = { zip: zip, blob: build, download: function (file, sheetName, columns, rows, textCols) { var b = build(sheetName, columns, rows, textCols), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = /\.xlsx$/i.test(file) ? file : file + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); } };
+  
+  /* ---- reading an .xlsx (first sheet, or the one named): unzip with the browser's own inflate, read the XML ---- */
+  function inflate(bytes) { if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('This browser is too old to read Excel files. Please use Chrome or Edge.')); var ds = new DecompressionStream('deflate-raw'); return new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
+  function unzip(buf) {
+    var u = new Uint8Array(buf), dv = new DataView(buf), e = u.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) return Promise.reject(new Error('This is not an Excel (.xlsx) file.'));
+    var n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true), out = {}, jobs = [];
+    for (var k = 0; k < n; k++) {
+      var meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      var name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)), ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = u.subarray(ds, ds + csz);
+      (function (name, meth, data) { if (!/\.xml$|\.rels$/.test(name)) return; jobs.push((meth === 0 ? Promise.resolve(data) : inflate(data)).then(function (b) { out[name] = new TextDecoder().decode(b); })); })(name, meth, data);
+      p += 46 + nl + xl + cl;
+    }
+    return Promise.all(jobs).then(function () { return out; });
+  }
+  function read(file, want) {
+    return file.arrayBuffer().then(unzip).then(function (f) {
+      var X = function (s) { return new DOMParser().parseFromString(s || '<x/>', 'application/xml'); };
+      var ss = [], sx = X(f['xl/sharedStrings.xml']);
+      Array.prototype.forEach.call(sx.getElementsByTagName('si'), function (si) { ss.push(Array.prototype.map.call(si.getElementsByTagName('t'), function (t) { return t.textContent; }).join('')); });
+      var wb = X(f['xl/workbook.xml']), rels = X(f['xl/_rels/workbook.xml.rels']), sheets = Array.prototype.map.call(wb.getElementsByTagName('sheet'), function (s) { return { name: s.getAttribute('name'), rid: s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') }; });
+      var pick = sheets.filter(function (s) { return want && s.name.toLowerCase() === String(want).toLowerCase(); })[0] || sheets[0];
+      var target = ''; Array.prototype.forEach.call(rels.getElementsByTagName('Relationship'), function (r) { if (pick && r.getAttribute('Id') === pick.rid) target = r.getAttribute('Target'); });
+      target = target.replace(/^\/?(xl\/)?/, 'xl/');
+      var sh = X(f[target] || f['xl/worksheets/sheet1.xml']), rows = [];
+      var colN = function (ref) { var m = String(ref).match(/^[A-Z]+/), c = 0; if (!m) return -1; for (var i = 0; i < m[0].length; i++) c = c * 26 + m[0].charCodeAt(i) - 64; return c - 1; };
+      Array.prototype.forEach.call(sh.getElementsByTagName('row'), function (r) {
+        var idx = Number(r.getAttribute('r')) - 1, row = [];
+        Array.prototype.forEach.call(r.getElementsByTagName('c'), function (c) {
+          var t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], val = v ? v.textContent : '';
+          if (t === 's') val = ss[Number(val)] || ''; else if (t === 'inlineStr') val = Array.prototype.map.call(c.getElementsByTagName('t'), function (x) { return x.textContent; }).join(''); else if (t === 'b') val = val === '1'; else if (t !== 'str' && t !== 'e' && val !== '' && !isNaN(val)) val = Number(val);
+          var ci = colN(c.getAttribute('r')); row[ci < 0 ? row.length : ci] = val;
+        });
+        rows[idx] = row;
+      });
+      return { sheet: pick ? pick.name : '', sheets: sheets.map(function (s) { return s.name; }), rows: rows };
+    });
+  }
+window.XLSX_MINI = { read: read, zip: zip, blob: build, download: function (file, sheetName, columns, rows, textCols) { var b = build(sheetName, columns, rows, textCols), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = /\.xlsx$/i.test(file) ? file : file + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); } };
 })();
