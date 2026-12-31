@@ -316,3 +316,47 @@ a.hcard:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(26,20,20,.1
 .mpick .mpi{display:flex;gap:8px;align-items:center;padding:6px 4px;color:var(--ink);font-weight:500;cursor:pointer}
 .mpick .mpi input{width:auto}
 .chips button.chip{cursor:pointer}.chips .chip.on{background:var(--red,#b3141b);color:#fff;border-color:var(--red,#b3141b)}.chips .chip.on .pill{background:#fff}
+/* ---------- modern look (31 Dec 2026): warm background, frosted cards, light sidebar — plain CSS only, no blur ---------- */
+html,body{background:#f4eeea}
+body{background-image:radial-gradient(900px 520px at 88% -8%,#f9dcd5 0,rgba(249,220,213,0) 62%),radial-gradient(760px 520px at 8% 108%,#fbeacb 0,rgba(251,234,203,0) 58%);background-attachment:fixed}
+.card{background:rgba(255,255,255,.74);border:1px solid rgba(255,255,255,.95);border-radius:20px;box-shadow:0 10px 30px rgba(120,60,40,.06)}
+.btn{border-radius:12px;background:rgba(255,255,255,.88);border-color:rgba(80,40,30,.10)}
+.btn.primary{box-shadow:0 6px 16px rgba(179,20,27,.22)}
+@media (min-width:901px){.shell{gap:18px;padding:14px 14px 0}
+.side{background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.95);border-radius:22px;box-shadow:0 10px 30px rgba(120,60,40,.07);top:14px;height:calc(100vh - 28px);margin-bottom:14px}}
+.side a.on{background:#fff;color:var(--red);font-weight:700;box-shadow:0 4px 14px rgba(179,20,27,.13)}
+.side a.on svg{color:var(--red)}
+.side a:hover,.side .gh:hover{background:rgba(255,255,255,.8)}
+.side .grp.open{background:rgba(255,255,255,.35)}
+.pill{border-radius:99px}
+table.t thead th,.tablebox thead th{background:rgba(246,238,234,.8)}
+.ach{background:rgba(255,255,255,.85);border-width:1px}
+.ach.r{background:#fde6e6;border-color:#f8cfcf;color:var(--red-d)}.ach.y{background:#fff3c4;border-color:#fbe59a;color:#6d5000}
+/* home: headline tiles */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.kpis{grid-template-columns:1fr}}
+.kpis:empty{display:none}.ks{min-height:150px}
+.k{display:block;text-decoration:none;color:inherit;padding:16px 18px;transition:transform .15s ease}
+a.k:hover{transform:translateY(-2px)}
+.k .kr{display:flex;justify-content:space-between;align-items:center;min-height:30px}
+.k .ki{width:30px;height:30px;border-radius:10px;background:#f6eeea;display:grid;place-items:center;font-weight:800;font-size:14px}.k .ki svg{width:16px;height:16px}
+.k .kt{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:#e4f4ea;color:#17703d}.k .kt.r{background:#fde6e6;color:var(--red-d)}
+.k .kval{font:800 26px/1.15 Inter,system-ui,sans-serif;letter-spacing:-.02em;margin-top:12px}.k .kval small{font-size:14px;color:var(--mute);font-weight:600}
+.k .klab{color:var(--mute);font-size:12px;font-weight:600;margin-top:2px}
+.k .spk{display:block;width:100%;height:34px;margin-top:8px}
+.k .kw{display:flex;gap:4px;height:10px;margin-top:20px}.k .kw span{border-radius:99px;background:#e9c3c5}.k .kw span:nth-child(2){background:#d98a8e}.k .kw span:nth-child(3){background:#b3141b}.k .kw span:nth-child(4){background:#7d0d12}.k .kw span:nth-child(5){background:#1d1616}
+.k.hero{background:linear-gradient(135deg,#b3141b,#7d0d12);color:#fff;border-color:transparent;box-shadow:0 14px 30px rgba(179,20,27,.26)}
+.k.hero .ki{background:rgba(255,255,255,.16)}.k.hero .klab{color:#f6c9cb}.k.hero .kt{background:rgba(255,255,255,.18);color:#fff}
+/* home: fee chart + attendance row */
+.hmid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px}.hmid.one{grid-template-columns:1fr}.hmid:empty{display:none}@media(max-width:1000px){.hmid{grid-template-columns:1fr}}
+.seg{display:flex;background:#f3ece8;border-radius:10px;padding:3px;gap:2px}.seg button{all:unset;cursor:pointer;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:8px;color:var(--mute)}.seg button.on{background:var(--ink);color:#fff}.seg button:focus-visible{outline:2px solid var(--red)}
+.fchart .hh{align-items:flex-start}
+.flg{display:flex;gap:16px;font-size:12px;color:var(--mute);margin:6px 0 10px}.flg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}.flg .c1{background:var(--ink)}.flg .c2{background:repeating-linear-gradient(135deg,#e7a3a6 0 3px,#f5d0d2 3px 6px)}
+.fbars{display:flex;align-items:flex-end;gap:10px;height:200px;padding:0 4px;border-bottom:1px dashed #e7dcd6}
+.fc{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;outline:none}
+.fs{flex:1;width:min(34px,70%);display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
+.fs i{display:block;border-radius:9px;min-height:0}.fs i.p{background:var(--ink)}.fs i.p.now{background:var(--red)}.fs i.d{background:repeating-linear-gradient(135deg,#e7a3a6 0 4px,#f5d0d2 4px 8px)}
+.fc small{font-size:11px;color:var(--mute);margin-top:6px}.fc small.now{color:var(--ink);font-weight:800}
+.fc:hover .fs i,.fc:focus .fs i{filter:brightness(1.12)}
+.hgrid>.hcard{border-top:0}
+#view>#attn,#view>.kpis,#view>.hmid,#view>.hgrid,#view>.ready{margin-top:16px}
+.k .kval small{display:inline}

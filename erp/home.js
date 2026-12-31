@@ -53,7 +53,8 @@
       '<div class="row" style="gap:8px;flex-wrap:wrap">' + quick.map(function (q) { return '<a class="btn ' + q[2] + '" href="' + q[0] + '">' + q[1] + '</a>'; }).join('') + '</div></section>' +
       '<div id="attn"></div>' +
       (checklist.length ? '<details class="card ready"><summary><b>Getting the ERP ready</b> <span class="muted small">' + checklist.length + ' to do</span></summary><div class="grid" style="gap:8px;margin-top:10px">' + checklist.map(function (c) { return '<a class="note" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between" href="' + c[1] + '"><span>' + esc(c[0]) + '</span><b>Open →</b></a>'; }).join('') + '</div></details>' : '') +
-      '<div class="hgrid" id="hg"><div class="card hsk"></div><div class="card hsk"></div><div class="card hsk"></div></div>';
+      '<div class="kpis" id="kp"><div class="card hsk ks"></div><div class="card hsk ks"></div><div class="card hsk ks"></div><div class="card hsk ks"></div></div>' +
+      '<div class="hmid" id="hm"></div><div class="hgrid" id="hg"><div class="card hsk"></div><div class="card hsk"></div><div class="card hsk"></div></div>';
     E.call('home.dash', {}).then(function (d) { draw(v, d); }).catch(function (r) { E.fail($('#hg', v), r); });
   };
 
@@ -64,15 +65,16 @@
     if (d.students) { var s = d.students, sp = [{ label: 'Girls', value: s.girls, color: PAL[6] }, { label: 'Boys', value: s.boys, color: PAL[7] }].concat(s.other ? [{ label: 'Not recorded', value: s.other, color: '#b9ada8' }] : []);
       html += '<a class="card hcard" href="#/students"><div class="hh"><h2>Students in school</h2><span class="go">Open →</span></div><div class="hbody">' + donut(sp, num(s.total), 'students') + '<div>' + legend(sp) + '<div class="mini">' + s.wings.map(function (w) { return '<span data-tip="<b>' + esc(w.name) + '</b><br>' + num(w.n) + ' students" tabindex="0">' + esc(w.name) + ' <b>' + num(w.n) + '</b></span>'; }).join('') + '</div>' + (s.newThisSession ? '<div class="muted small" style="margin-top:8px">' + num(s.newThisSession) + ' new this session</div>' : '') + '</div></div></a>'; }
     /* attendance */
+    var mid = '';
     if (d.attendance) { var a = d.attendance, t = a.totals, ap = [{ label: 'Present', value: t.present - 0, color: PAL[5] }, { label: 'Absent', value: t.absent, color: PAL[0] }, { label: 'On leave', value: t.leave, color: PAL[2] }];
-      html += '<a class="card hcard" href="#/attendance"><div class="hh"><h2>Attendance today</h2><span class="go">Details →</span></div>' + (a.holiday ? '<p class="muted">Holiday / Sunday — no attendance today.</p>' :
+      mid += '<a class="card hcard" href="#/attendance"><div class="hh"><h2>Attendance today</h2><span class="go">Details →</span></div>' + (a.holiday ? '<p class="muted">Holiday / Sunday — no attendance today.</p>' :
         '<div class="hbody">' + donut(ap, t.total ? a.percent + '%' : '—', t.total ? 'present' : 'not marked') + '<div>' + legend(ap) + (t.late ? '<div class="muted small">' + num(t.late) + ' came late</div>' : '') +
         (a.notMarked.length ? '<div class="nm"><b>Not marked (' + a.notMarked.length + '):</b> ' + a.notMarked.slice(0, 10).map(esc).join(', ') + (a.notMarked.length > 10 ? ' …' : '') + '</div>' : '<div class="nm ok">All sections marked ✓</div>') + '</div></div>') +
         '<div class="muted small" style="margin-top:10px">Last 7 school days</div>' + bars(a.trend, function (x) { return x.pct; }, function (x) { return dshort(x.date); }, PAL[1], function (x) { return x + '% present'; }, 54) + '</a>'; }
     /* collection */
     if (d.fees) { var f = d.fees, fp = f.byHead.slice(0, 8).map(function (h, i) { return { label: h.name, value: h.amount, color: PAL[i % PAL.length], show: rs(h.amount) }; });
       if (f.byHead.length > 8) fp.push({ label: 'Others', value: f.byHead.slice(8).reduce(function (x, h) { return x + h.amount; }, 0), color: '#b9ada8', show: '' });
-      html += '<a class="card hcard" href="#/daybook"><div class="hh"><h2>Collection today</h2><span class="go">Day book →</span></div><div class="hbody">' + donut(fp, rs(f.total), f.receipts + ' receipts') + '<div>' + (fp.length ? legend(fp, true) : '<p class="muted small">No collection yet today.</p>') +
+      html += '<a class="card hcard" href="#/daybook"><div class="hh"><h2>Collection today — by fee head</h2><span class="go">Day book →</span></div><div class="hbody">' + donut(fp, rs(f.total), f.receipts + ' receipts') + '<div>' + (fp.length ? legend(fp, true) : '<p class="muted small">No collection yet today.</p>') +
         '<div class="mini">' + f.byMode.map(function (m) { return '<span>' + esc(m.name) + ' <b>' + rs(m.amount) + '</b></span>'; }).join('') + '</div>' + (f.verified ? '<span class="pill g">Day book verified</span>' : '') + '</div></div>' +
         '<div class="row" style="justify-content:space-between;margin-top:10px"><span class="muted small">Last 14 days</span><span class="small">This month <b>' + rs(f.month) + '</b></span></div>' + bars(f.trend, function (x) { return x.amount; }, function (x) { return dshort(x.date); }, PAL[3], rs, 54) + '</a>'; }
     /* student birthdays */
@@ -93,8 +95,49 @@
     html += '<a class="card hcard" href="#/calendar"><div class="hh"><h2>Coming up</h2><span class="go">Calendar →</span></div>' + (d.coming.length ? '<div class="clist">' + d.coming.map(function (e) { var c2 = TC[e.type] || '#666', dt = new Date(e.from + 'T00:00:00'); return '<div><span class="cd" style="background:' + c2 + '1a;color:' + c2 + '"><b>' + dt.getDate() + '</b>' + dt.toLocaleDateString('en-IN', { month: 'short' }) + '</span><span><b>' + esc(e.title) + '</b><small>' + esc(e.type) + (e.to && e.to !== e.from ? ' · till ' + E.d(e.to) : '') + '</small></span></div>'; }).join('') + '</div>' : '<p class="muted small">Nothing on the calendar yet. It fills from the website calendar.</p>') + '</a>';
     /* receipt books */
     if (S.boot.series.length && can('fees.registers')) html += '<a class="card hcard" href="#/registers"><div class="hh"><h2>Receipt books</h2><span class="go">Registers →</span></div>' + S.boot.series.map(function (s) { return '<div class="rb"><span><b>' + (s.id === 'SCHOOL' ? 'School' : 'Transport') + '</b><small>' + (s.mode === 'printed' ? 'Printed' : 'Handwritten') + '</small></span><span>Next <b>' + s.nextExpected + '</b>' + (s.gaps.length ? '<small style="color:var(--red)">' + s.gaps.length + ' missing</small>' : '<small>no gaps</small>') + '</span></div>'; }).join('') + '</a>';
+    $('#kp', v).innerHTML = kpis(d);
+    var fc = d.fees ? '<div class="card hcard fchart"><div class="hh"><div><h2>Fee collection</h2><div class="muted small">Received and still due, month by month</div></div><div class="seg" role="group" aria-label="How many months">' +
+      [3, 6, 12].map(function (n) { return '<button type="button" data-n="' + n + '"' + (n === (S.feeN || 6) ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + (n === 12 ? 'Year' : n + ' months') + '</button>'; }).join('') + '</div></div>' +
+      '<div class="flg"><span><i class="c1"></i>Received</span><span><i class="c2"></i>Still due</span></div><div class="fbars" id="fb"><div class="hsk" style="min-height:170px;border-radius:12px"></div></div></div>' : '';
+    $('#hm', v).innerHTML = fc + mid; $('#hm', v).className = 'hmid' + (fc && mid ? '' : ' one');
     $('#hg', v).innerHTML = html; tipOn(v);
+    if (d.fees) { feeChart(v, S.feeN || 6); $$('.seg button', v).forEach(function (b) { b.onclick = function () { S.feeN = Number(b.getAttribute('data-n')); $$('.seg button', v).forEach(function (x) { var on = x === b; x.className = on ? 'on' : ''; x.setAttribute('aria-pressed', on); }); feeChart(v, S.feeN); }; }); }
     $$('[data-staff]', v).forEach(function (a) { a.onclick = function () { S.sfTab = 'file'; S.openStaff = a.getAttribute('data-staff'); }; });
+  }
+  /* ---- headline tiles ---- */
+  function spark(vals, color) {
+    var v = vals.filter(function (x) { return x !== null && x !== undefined; }); if (v.length < 2) return '';
+    var mx = Math.max.apply(null, v), mn = Math.min.apply(null, v), r = mx - mn || 1;
+    return '<svg class="spk" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="' +
+      v.map(function (x, i) { return Math.round(i * 200 / (v.length - 1)) + ',' + Math.round(30 - (x - mn) / r * 26); }).join(' ') + '"/></svg>';
+  }
+  function kpis(d) {
+    var t = [], up = function (a, b) { if (!b) return ''; var p = Math.round((a - b) / b * 100); return (p >= 0 ? '+' : '') + p + '% vs yesterday'; };
+    if (d.fees) { var tr = d.fees.trend, y = tr.length > 1 ? tr[tr.length - 2].amount : 0;
+      t.push('<a class="card k hero" href="#/daybook"><div class="kr"><span class="ki">₹</span>' + (up(d.fees.total, y) ? '<span class="kt">' + up(d.fees.total, y) + '</span>' : '') + '</div><div class="kval">' + rs(d.fees.total) + '</div><div class="klab">Collected today · ' + num(d.fees.receipts) + ' receipts</div>' + spark(tr.map(function (x) { return x.amount; }), '#FFD200') + '</a>'); }
+    if (d.students) t.push('<a class="card k" href="#/students"><div class="kr"><span class="ki">' + E.icon(E.IC.users) + '</span>' + (d.students.newThisSession ? '<span class="kt">+' + num(d.students.newThisSession) + ' new</span>' : '') + '</div><div class="kval">' + num(d.students.total) + '</div><div class="klab">Students in school</div>' +
+      '<div class="kw">' + d.students.wings.map(function (w) { return '<span style="flex:' + Math.max(1, w.n) + '" data-tip="<b>' + esc(w.name) + '</b><br>' + num(w.n) + ' students"></span>'; }).join('') + '</div></a>');
+    if (d.attendance) { var a = d.attendance;
+      t.push('<a class="card k" href="#/attendance"><div class="kr"><span class="ki">✓</span>' + (a.totals.total ? '<span class="kt' + (a.percent < 85 ? ' r' : '') + '">' + a.percent + '%</span>' : '') + '</div><div class="kval">' + (a.holiday ? 'Holiday' : a.totals.total ? num(a.totals.present) + ' <small>present</small>' : '—') + '</div><div class="klab">Attendance today' + (a.notMarked.length && !a.holiday ? ' · ' + a.notMarked.length + ' not marked' : '') + '</div>' + spark(a.trend.map(function (x) { return x.pct; }), '#1f8a4c') + '</a>'); }
+    if (d.fees) t.push('<a class="card k" href="#/dues"><div class="kr"><span class="ki">' + E.icon(E.IC.cal) + '</span><span class="kt r" id="kdue" hidden></span></div><div class="kval">' + short(d.fees.month) + '</div><div class="klab">Collected this month</div>' + spark(monthRun(d.fees.trend), '#1d1616') + '</a>');
+    else if (d.staff) { var c = d.staff.counts; t.push('<a class="card k" href="#/staff"><div class="kr"><span class="ki">' + E.icon(E.IC.users) + '</span></div><div class="kval">' + num(c.present + c.late + c.half) + ' <small>of ' + num(d.staff.total) + '</small></div><div class="klab">Staff in school today</div></a>'); }
+    return t.join('');
+  }
+  function monthRun(tr) { var mon = String((tr[tr.length - 1] || {}).date || '').slice(0, 7), s = 0; return tr.filter(function (x) { return String(x.date).slice(0, 7) === mon; }).map(function (x) { s += x.amount; return s; }); }
+  function short(n) { n = Number(n) || 0; return n >= 1e7 ? '₹' + (Math.round(n / 1e5) / 100) + ' Cr' : n >= 1e5 ? '₹' + (Math.round(n / 1e3) / 100) + ' L' : rs(n); }
+  /* ---- fee collection chart (loads after the page) ---- */
+  function feeChart(v, n) {
+    E.call('home.feeChart', { n: n }).then(function (r) {
+      var box = $('#fb', v); if (!box) return;
+      var mx = Math.max.apply(null, r.months.map(function (m) { return m.collected + m.due; }).concat([1])), cur = (r.months[r.months.length - 1] || {}).month;
+      box.innerHTML = r.months.map(function (m) {
+        var lab = new Date(m.month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'short' }) + (n === 12 ? '' : '');
+        return '<div class="fc" tabindex="0" data-tip="<b>' + esc(new Date(m.month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })) + '</b><br>Received ' + rs(m.collected) + '<br>Still due ' + rs(m.due) + '">' +
+          '<div class="fs"><i class="d" style="height:' + (m.due / mx * 100) + '%"></i><i class="p' + (m.month === cur ? ' now' : '') + '" style="height:' + (m.collected / mx * 100) + '%"></i></div><small' + (m.month === cur ? ' class="now"' : '') + '>' + esc(lab) + '</small></div>';
+      }).join('');
+      tipOn(box);
+      var kd = $('#kdue', v); if (kd && r.dueTillNow > 0) { kd.textContent = short(r.dueTillNow) + ' due'; kd.hidden = false; }
+    }).catch(function () { var box = $('#fb', v); if (box) box.innerHTML = '<p class="muted small">Could not load the chart just now.</p>'; });
   }
   function ini(n) { return String(n || '?').split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
 })();
