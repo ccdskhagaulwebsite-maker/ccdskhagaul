@@ -109,16 +109,47 @@
   E.money = function (n) { return E.rs(n); };
   E.staffList = function () { return E.call('staff.list', {}).catch(function () { return []; }); };
   /** Simple student picker (search box → callback(student)). */
-  E.studentPicker = function (root, onPick, placeholder) {
+  E.studentPicker = function (root, onPick, placeholder, action) {
     root.innerHTML = '<div class="search inline"><input placeholder="' + esc(placeholder || 'Admission no., name or mobile') + '" autocomplete="off"><div class="results" hidden></div></div>';
     var q = $('input', root), box = $('.results', root), t;
     q.oninput = function () {
       clearTimeout(t); var v = q.value.trim(); if (v.length < 2) { box.hidden = true; return; }
-      t = setTimeout(function () { E.api('students.search', { q: v }).then(function (r) {
+      t = setTimeout(function () { E.api(action || 'students.search', { q: v }).then(function (r) {
         if (!r.ok) return; box.hidden = false;
         box.innerHTML = r.data.length ? r.data.map(function (s) { return '<button data-id="' + esc(s.id) + '"><b>' + esc(s.admissionNo) + '</b><span>' + esc(s.name) + '<br><span class="muted small">' + esc((s.className || '') + (s.section ? '-' + s.section : '')) + ' · ' + esc(s.fatherName || '') + '</span></span></button>'; }).join('') : '<div style="padding:12px" class="muted">No student found.</div>';
         $$('button', box).forEach(function (b) { b.onclick = function () { box.hidden = true; q.value = ''; onPick(r.data.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0]); }; });
       }); }, 220);
     };
+  };
+  /** A drop-down list with ticks, Select all and Deselect all (Defaulters months, fee heads). Nothing ticked = all. */
+  E.multiPick = function (id, items, picked, allLabel) {
+    picked = picked || [];
+    var lab = function () { return !picked.length || picked.length === items.length ? (allLabel || 'All') : picked.length <= 3 ? items.filter(function (x) { return picked.indexOf(x[0]) >= 0; }).map(function (x) { return x[1]; }).join(', ') : picked.length + ' chosen'; };
+    return '<details class="mpick" id="' + id + '"><summary><span>' + esc(lab()) + '</span><b>▾</b></summary><div class="mpbox"><div class="row" style="gap:6px;margin-bottom:6px"><button type="button" class="btn small primary" data-mall>Select all</button><button type="button" class="btn small" data-mnone>Deselect all</button></div>' +
+      items.map(function (x) { return '<label class="mpi"><input type="checkbox" value="' + esc(x[0]) + '"' + (picked.indexOf(x[0]) >= 0 ? ' checked' : '') + '> ' + esc(x[1]) + '</label>'; }).join('') + '</div></details>';
+  };
+  /** Wires a multiPick; returns a function giving the ticked values ([] when all or none are ticked = no filter). */
+  E.multiWire = function (root, id, allLabel, onChange) {
+    var el = root.querySelector('#' + id); if (!el) return function () { return []; };
+    var boxes = function () { return Array.prototype.slice.call(el.querySelectorAll('input[type=checkbox]')); };
+    var val = function () { var b = boxes(), on = b.filter(function (x) { return x.checked; }); return on.length === b.length ? [] : on.map(function (x) { return x.value; }); };
+    var show = function () { var b = boxes(), on = b.filter(function (x) { return x.checked; }); el.querySelector('summary span').textContent = !on.length || on.length === b.length ? (allLabel || 'All') : on.length <= 3 ? on.map(function (x) { return x.parentNode.textContent.trim(); }).join(', ') : on.length + ' chosen'; if (onChange) onChange(val()); };
+    el.querySelector('[data-mall]').onclick = function () { boxes().forEach(function (x) { x.checked = true; }); show(); };
+    el.querySelector('[data-mnone]').onclick = function () { boxes().forEach(function (x) { x.checked = false; }); show(); };
+    boxes().forEach(function (x) { x.onchange = show; });
+    document.addEventListener('click', function (e) { if (el.open && !el.contains(e.target)) el.open = false; });
+    return val;
+  };
+  /** Discipline / behaviour entry for one child (Student life and the Discipline register). */
+  E.noteForm = function (studentId, studentName, meta) {
+    var sev = meta.severities || [['minor', 'Minor'], ['serious', 'Serious'], ['very', 'Very serious']];
+    return E.ask('Entry for ' + studentName,
+      E.fld('Kind', '<select name="kind">' + E.opt(meta.kinds, 'behaviour') + '</select>') + E.fld('How serious (not for Good)', '<select name="severity">' + E.opt(sev, 'minor') + '</select>') +
+      E.fld('Date', E.inp('date', E.today(), 'type="date"')) + E.fld('Where (optional)', E.inp('place', '', 'placeholder="Class, playground, bus…"')) +
+      E.fld('What happened (500 letters)', '<textarea name="note" maxlength="500" rows="3"></textarea>', true) +
+      E.fld('Action taken', '<select name="action">' + E.opt((meta.actions || []).map(function (a) { return [a, a]; }), '', '—') + '</select>', true) +
+      '<label class="row" style="gap:6px;color:var(--ink);grid-column:1/-1"><input type="checkbox" name="informParent" style="width:auto"> Inform parent — it shows in the parent app with a notification</label>', 'Save').then(function (f) {
+      if (!f) return null; f.studentId = studentId; return E.call('life.addNote', f, null, f.informParent ? 'Saved and sent to the parent' : 'Saved');
+    });
   };
 })();

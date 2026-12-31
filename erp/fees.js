@@ -99,7 +99,7 @@
     function draw() {
       var isStu = C.tab === 'student';
       v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Collect &amp; record</h1></div>' +
-        '<div class="seg" role="tablist"><button data-tab="student" class="' + (isStu ? 'on' : '') + '">Student fee</button><button data-tab="walk" class="' + (!isStu ? 'on' : '') + '">Walk-in sale</button></div></section>' +
+        '<div class="seg" role="tablist"><button data-tab="student" class="' + (isStu ? 'on' : '') + '">Student fee</button><a class="btn" href="#/familycollect" id="famlink" style="border:0">Family receipt</a><button data-tab="walk" class="' + (!isStu ? 'on' : '') + '">Walk-in sale</button></div></section>' +
         (st.receiptBookCheck && st.receiptBookCheck === CUR ? '<div class="note small row" id="rbc" style="justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px"><span><b>New session ' + esc(CUR) + ':</b> if new receipt books started on 1 April, set their first numbers (Receipt registers ▸ numbering) before the first receipt — so the numbers carry on correctly.</span><span class="row" style="gap:6px"><a class="btn small" href="#/registers">Receipt numbering</a><button class="btn small primary" id="rbok">Checked</button></span></div>' : '') +
         '<div class="row" style="align-items:flex-start;gap:20px"><div style="flex:3 1 540px;min-width:0" class="grid">' +
         (isStu ? studentBlock() : walkBlock()) + (isStu && C.student ? duesBlock() : '') + otherBlock(isStu) + (isStu && C.student ? busBlock() : '') +
@@ -233,6 +233,7 @@
 
     function wire() {
       $$('[data-tab]', v).forEach(function (b) { b.onclick = function () { C.tab = b.getAttribute('data-tab'); draw(); }; });
+      var fl = $('#famlink', v); if (fl) fl.onclick = function () { if (C.student) S.famPick = C.student.id; };
       if ($('#rbok', v)) $('#rbok', v).onclick = function () { E.call('receipts.bookChecked', {}, this, 'Noted').then(function () { st.receiptBookCheck = ''; draw(); }); };
       var sq = $('#sq', v);
       if (sq) {
@@ -477,11 +478,14 @@
       v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Defaulters</h1></div><div class="row noprint"><button class="btn" id="slips">Fee slips with UPI QR</button><button class="btn" id="xl">Excel</button><button class="btn" onclick="window.print()">Print</button></div></section>' +
         '<section class="card grid g4 noprint" style="gap:10px"><label>Class<select id="fc">' + classOpts(Q.classId, 'All classes') + '</select></label><label>Section<select id="fs">' + sectionOpts(Q.classId, Q.sectionId, 'All') + '</select></label>' +
         '<label>Fee group<select id="fg">' + groupOpts(Q.feeGroupId, 'All') + '</select></label><label>Bus slab<select id="fb">' + opt(L().transportSlabs.map(function (x) { return [x.id, x.name]; }), Q.transportSlabId, 'Any') + '</select></label>' +
+        '<label>Months' + E.multiPick('fmo', [['Apr', 'April'], ['May', 'May'], ['Jun', 'June'], ['Jul', 'July'], ['Aug', 'August'], ['Sep', 'September'], ['Oct', 'October'], ['Nov', 'November'], ['Dec', 'December'], ['Jan', 'January'], ['Feb', 'February'], ['Mar', 'March']], Q.months, 'All months due till today') + '</label>' +
+        '<label>Fee heads' + E.multiPick('fhd', L().feeHeads.filter(function (h) { return String(h.active) !== 'false'; }).map(function (h) { return [h.id, h.name]; }), Q.headIds, 'All') + '</label>' +
         '<label>Overdue for<select id="fo">' + opt([['1', '1 month or more'], ['2', '2 months or more'], ['3', '3 months or more']], Q.minMonths, 'Any amount due') + '</select></label><label>Search<input id="fq" value="' + esc(Q.q || '') + '" placeholder="Name, adm. no., mobile"></label>' +
         '<label class="row" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="ff" style="width:auto"' + (Q.byFamily ? ' checked' : '') + '> Brothers &amp; sisters together</label><div class="row" style="align-items:flex-end"><button class="btn dark" id="go">Show</button></div></section><div id="dl" class="muted">Loading…</div>';
       $('#fc', v).onchange = function () { Q.classId = this.value; Q.sectionId = ''; $('#fs', v).innerHTML = sectionOpts(Q.classId, '', 'All'); };
-      $('#go', v).onclick = function () { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.transportSlabId = $('#fb', v).value; Q.minMonths = $('#fo', v).value; Q.q = $('#fq', v).value.trim(); Q.byFamily = $('#ff', v).checked; load(); };
-      var q = {}; Object.keys(Q).forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
+      var getMo = E.multiWire(v, 'fmo', 'All months due till today'), getHd = E.multiWire(v, 'fhd', 'All');
+      $('#go', v).onclick = function () { Q.months = getMo(); Q.headIds = getHd(); Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.transportSlabId = $('#fb', v).value; Q.minMonths = $('#fo', v).value; Q.q = $('#fq', v).value.trim(); Q.byFamily = $('#ff', v).checked; load(); };
+      var q = {}; Object.keys(Q).forEach(function (k) { if (Q[k] && !(Array.isArray(Q[k]) && !Q[k].length)) q[k] = Q[k]; });
       if (E.viewState() === 'next') q.session = E.viewSession();
       api('fees.dueList', q).then(function (r) {
         var box = $('#dl', v);
@@ -517,13 +521,14 @@
       v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">Fees &amp; receipts</div><h1>Demand register</h1></div><div class="row noprint"><button class="btn" id="xl">Excel</button><button class="btn" onclick="window.print()">Print</button></div></section>' +
         '<section class="card grid noprint" style="gap:10px"><div class="grid g4" style="gap:10px"><label>Class<select id="fc">' + classOpts(Q.classId, 'All classes') + '</select></label><label>Section<select id="fs">' + sectionOpts(Q.classId, Q.sectionId, 'All') + '</select></label><label>Fee group<select id="fg">' + groupOpts(Q.feeGroupId, 'All') + '</select></label><label>Students<select id="fa">' + opt([['active', 'Current students'], ['all', 'Including left']], Q.status || 'active') + '</select></label></div>' +
         '<div class="months" style="grid-template-columns:repeat(12,minmax(0,1fr))">' + MONTHS.map(function (m) { return '<button data-m="' + m + '" class="' + (Q.months.indexOf(m) >= 0 ? 'on' : '') + '">' + m + '</button>'; }).join('') + '</div><div class="row"><button class="btn small" id="till">Till this month</button><button class="btn small" id="allm">Whole session</button><button class="btn dark" id="go">Show</button></div></section>' +
-        '<div class="seg noprint">' + [['month', 'By month'], ['mh', 'Month × head'], ['class', 'By class'], ['student', 'By student'], ['est', 'Expected to come in']].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (Q.tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div><div id="dr" class="muted">Loading…</div>';
+        '<div class="seg noprint">' + [['month', 'By month'], ['mh', 'Month × head'], ['class', 'By class'], ['student', 'By student'], ['grp', 'By category (fee group)'], ['est', 'Expected to come in']].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (Q.tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div><div id="dr" class="muted">Loading…</div>';
       $('#fc', v).onchange = function () { Q.classId = this.value; Q.sectionId = ''; $('#fs', v).innerHTML = sectionOpts(Q.classId, '', 'All'); };
       $$('[data-m]', v).forEach(function (b) { b.onclick = function () { var m = b.getAttribute('data-m'), i = Q.months.indexOf(m); if (i >= 0) Q.months.splice(i, 1); else Q.months.push(m); b.classList.toggle('on'); }; });
       $('#till', v).onclick = function () { var d = new Date(), idx = (d.getMonth() + 9) % 12; Q.months = MONTHS.slice(0, idx + 1); load(); };
       $('#allm', v).onclick = function () { Q.months = []; load(); };
       $$('[data-t]', v).forEach(function (b) { b.onclick = function () { Q.tab = b.getAttribute('data-t'); load(); }; });
-      $('#go', v).onclick = function () { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.status = $('#fa', v).value; load(); };
+      var getMo = E.multiWire(v, 'fmo', 'All months due till today'), getHd = E.multiWire(v, 'fhd', 'All');
+      $('#go', v).onclick = function () { Q.months = getMo(); Q.headIds = getHd(); Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.feeGroupId = $('#fg', v).value; Q.status = $('#fa', v).value; load(); };
       var q = { months: Q.months.slice().sort(function (a, b) { return MONTHS.indexOf(a) - MONTHS.indexOf(b); }) };
       ['classId', 'sectionId', 'feeGroupId', 'status'].forEach(function (k) { if (Q[k]) q[k] = Q[k]; });
       if (E.viewState() === 'next') q.session = E.viewSession();
@@ -542,6 +547,10 @@
         if (Q.tab === 'month') html += '<section class="card tablebox"><table>' + th + '<tbody>' + d.byMonth.map(function (o) { return tr(o.month, o); }).join('') + tr('Total', t) + '</tbody></table></section>';
         if (Q.tab === 'class') html += '<section class="card tablebox"><table>' + th.replace('<th></th>', '<th>Class (students)</th>') + '<tbody>' + d.byClass.map(function (o) { return tr(o.className + ' (' + o.count + ')', o); }).join('') + tr('Total', t) + '</tbody></table></section>';
         if (Q.tab === 'student') html += '<section class="card tablebox"><table>' + th.replace('<th></th>', '<th>Student</th>') + '<tbody>' + d.students.map(function (o) { return tr(o.admissionNo + ' ' + o.name + ' (' + o.className + (o.section ? '-' + o.section : '') + ')', o); }).join('') + '</tbody></table></section>';
+        if (Q.tab === 'grp' && d.byGroup) {
+          html += '<section class="card tablebox"><p class="muted small" style="margin-top:0">Demand, collection and balance for each category of student (fee group — OLD STUDENT, NEW STUDENT …), and inside it class by class. New categories can be added in Masters ▸ Fee groups.</p><table>' + th.replace('<th></th>', '<th>Category / class (students)</th>') + '<tbody>' +
+            d.byGroup.map(function (g) { return '<tr style="background:#FFF8DB"><td><b>' + esc(g.group) + '</b> (' + g.count + ')</td><td style="text-align:right">' + rs(g.gross) + '</td><td style="text-align:right">' + rs(g.concession) + '</td><td style="text-align:right"><b>' + rs(g.net) + '</b></td><td style="text-align:right">' + rs(g.collected) + '</td><td style="text-align:right;color:var(--red-d)"><b>' + rs(g.balance) + '</b></td><td style="text-align:right">' + g.percent + '%</td></tr>' + g.classes.map(function (o) { return '<tr><td style="padding-left:26px">' + esc(o.className) + ' (' + o.count + ')</td><td style="text-align:right">' + rs(o.gross) + '</td><td style="text-align:right">' + rs(o.concession) + '</td><td style="text-align:right">' + rs(o.net) + '</td><td style="text-align:right">' + rs(o.collected) + '</td><td style="text-align:right">' + rs(o.balance) + '</td><td style="text-align:right">' + o.percent + '%</td></tr>'; }).join(''); }).join('') + tr('Total', t) + '</tbody></table></section>';
+        }
         if (Q.tab === 'est' && d.estimate) {
           var es = d.estimate, rsn = function (n) { return n ? rs(n) : '—'; };
           html += '<section class="card tablebox"><p class="muted small" style="margin-top:0">Still to come in, after concessions and what is already paid (advance included). Months already over are added up as <b>overdue now</b>; the rest is month by month till March.</p><table><thead><tr><th>Class</th><th style="text-align:right">Overdue now</th>' + es.months.map(function (m) { return '<th style="text-align:right">' + m + '</th>'; }).join('') + '<th style="text-align:right">Rest of year</th><th style="text-align:right">All</th></tr></thead><tbody>' +
@@ -555,6 +564,7 @@
         }
         box.innerHTML = html;
         $('#xl', v).onclick = function () {
+          if (Q.tab === 'grp' && d.byGroup) { var gr = [['Category', 'Class', 'Students', 'Gross', 'Concession', 'Demand', 'Collected', 'Balance', 'Collected %']]; d.byGroup.forEach(function (g) { gr.push([g.group, 'All', g.count, g.gross, g.concession, g.net, g.collected, g.balance, g.percent]); g.classes.forEach(function (o) { gr.push([g.group, o.className, o.count, o.gross, o.concession, o.net, o.collected, o.balance, o.percent]); }); }); E.downloadCsv('fees-by-category.csv', gr); return; }
           if (Q.tab === 'est' && d.estimate) { var es = d.estimate; E.downloadCsv('expected-collection.csv', [['Class', 'Overdue now'].concat(es.months, ['Rest of year', 'All'])].concat(es.rows.map(function (r) { return [r.className, r.overdue].concat(es.months.map(function (m) { return r.cells[m] || 0; }), [r.total, r.overdue + r.total]); })).concat([['Total', es.totals.overdue].concat(es.months.map(function (m) { return es.totals.cells[m] || 0; }), [es.totals.total, es.totals.overdue + es.totals.total])])); return; }
           var rows = [['Row', 'Gross', 'Concession', 'Demand', 'Collected', 'Balance', 'Collected %']];
           var src = Q.tab === 'class' ? d.byClass.map(function (o) { return [o.className, o]; }) : Q.tab === 'student' ? d.students.map(function (o) { return [o.admissionNo + ' ' + o.name, o]; }) : d.byMonth.map(function (o) { return [o.month, o]; });
@@ -699,5 +709,143 @@
       $$('[data-rj]', v).forEach(function (x) { x.onclick = function () { E.ask('Reject refund', E.fld('Why?', E.inp('note'), true), 'Reject').then(function (f) { if (f) E.call('refund.decide', { id: x.getAttribute('data-rj'), decision: 'reject', note: f.note }, null, 'Rejected').then(function () { VIEWS.refunds(v); }); }); }; });
       $$('[data-pay]', v).forEach(function (x) { x.onclick = function () { E.ask('Pay refund', '<div class="grid g2" style="gap:10px">' + E.fld('Paid by', '<select name="mode">' + E.opt([['Cash', 'Cash'], ['Bank', 'Bank transfer / cheque']], 'Cash') + '</select>') + E.fld('Date', E.inp('date', E.today(), 'type="date"')) + E.fld('Cheque / transfer ref. (bank)', E.inp('ref'), true) + '</div>', 'Mark paid').then(function (f) { if (f) E.call('refund.pay', { id: x.getAttribute('data-pay'), mode: f.mode, date: f.date, ref: f.ref }, null, 'Refund paid').then(function () { VIEWS.refunds(v); }); }); }; });
     }).catch(function (r) { E.fail(v, r); });
+  };
+})();
+
+/* ================================================== Family receipt (30 Dec 2026)
+   Brothers and sisters on one screen: months for each child, one payment (cash, UPI or split), a receipt for each
+   child. The server checks every child first and saves nothing unless all of them are fine. */
+(function () {
+  'use strict';
+  var E = window.ERP; if (!E) return;
+  var S = E.S, api = E.api, esc = E.esc, $ = E.$, $$ = E.$$, rs = E.rs, toast = E.toast, can = E.can, VIEWS = E.VIEWS;
+  var MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
+  VIEWS.familycollect = function (v) {
+    if (!can('fees.collect', 'edit')) { v.innerHTML = '<div class="card">You do not have access to fee collection.</div>'; return; }
+    var st = S.boot.settings, finePer = Number(st.lateFinePerMonth) || 0;
+    var accts = E.L().bankAccounts || [], defAcct = (accts.filter(function (b) { return String(b.isDefault) === 'true'; })[0] || accts[0] || {}).id || '';
+    var tuition = (E.L().feeHeads.filter(function (h) { return h.name === 'Tuition fee'; })[0] || {}).id;
+    var series = {}; S.boot.series.forEach(function (s) { series[s.id] = s; });
+    var F = null, pays = [{ mode: 'Cash', amount: '', ref: '' }], bank = defAcct, date = E.today(), paidOn = '';
+    var orderRule = function () { return String(st.feeOrderRule) !== 'false' && !S.user.superAdmin && !can('fees.anyOrder', 'edit'); };
+    var key = function (i) { return i.extraId ? 'x:' + i.extraId : i.headId + '|' + i.month; };
+    var open = function (k) { return k.dues ? k.dues.items.filter(function (i) { return i.balance > 0.005; }) : []; };
+    function shell() {
+      v.innerHTML = '<section class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><div><div class="muted small">Fees &amp; receipts</div><h1>Family receipt</h1></div><div class="seg"><a class="btn" href="#/collect">One student</a><button class="on">Family receipt</button></div></section>' +
+        '<section class="card"><div class="small muted" style="margin-bottom:6px">Find any one of the children — all brothers and sisters come up together.</div><div id="pk"></div></section><div id="fam"></div>';
+      E.studentPicker($('#pk', v), function (s) { load(s.id); }, 'Admission no., name or parent’s mobile');
+      if (S.famPick) { var id = S.famPick; S.famPick = null; load(id); }
+    }
+    function load(id) {
+      $('#fam', v).innerHTML = '<div class="card muted">Loading…</div>';
+      api('fees.family', { studentId: id, asOf: paidOn || date }).then(function (r) {
+        if (!r.ok) { $('#fam', v).innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
+        var keep = F ? F.kids.reduce(function (o, k) { o[k.id] = k; return o; }, {}) : {};
+        F = r.data; F.anyId = id;
+        F.kids = F.children.map(function (k) { var old = keep[k.id]; return Object.assign(k, { pick: old ? old.pick : {}, fineOff: old ? old.fineOff : '', sNo: old ? old.sNo : '', tNo: old ? old.tNo : '' }); });
+        numbers(); draw();
+      });
+    }
+    function numbers() {   // next receipt numbers, one after another for each child who pays
+      var s = series.SCHOOL || {}, t = series.TRANSPORT || {}, ns = Number(s.nextExpected) || 0, nt = Number(t.nextExpected) || 0;
+      F.kids.forEach(function (k) { var L = lines(k); if (L.school.length) { if (!k.sNoTyped) k.sNo = s.mode === 'printed' ? '' : String(ns++); } else if (!k.sNoTyped) k.sNo = ''; if (L.transport.length) { if (!k.tNoTyped) k.tNo = t.mode === 'printed' ? '' : String(nt++); } else if (!k.tNoTyped) k.tNo = ''; });
+    }
+    function lines(k) {
+      var out = { school: [], transport: [] }, by = {}, late = 0;
+      open(k).forEach(function (i) {
+        if (!k.pick[key(i)]) return;
+        var amount = i.paid > 0 ? i.balance : i.amount, conc = i.paid > 0 ? 0 : i.concession, ser = i.series === 'TRANSPORT' ? 'transport' : 'school';
+        if (i.headId === tuition && i.overdue && !i.single) late++;
+        if (i.single || i.extraId) { out[ser].push({ headId: i.headId, amount: amount, concession: conc, label: i.headName }); return; }
+        var g = by[ser + i.headId] = by[ser + i.headId] || { ser: ser, line: { headId: i.headId, months: [], amount: 0, concession: 0 }, label: i.headName };
+        g.line.months.push(i.month); g.line.amount += amount; g.line.concession += conc;
+      });
+      Object.keys(by).forEach(function (x) { var g = by[x]; g.line.months.sort(function (a, b) { return MONTHS.indexOf(a) - MONTHS.indexOf(b); }); out[g.ser].push(g.line); });
+      k.fine = late * finePer;
+      if (k.fine && !k.fineOff && k.dues.lateFineHeadId) out.school.push({ headId: k.dues.lateFineHeadId, amount: k.fine });
+      return out;
+    }
+    var sum = function (ls) { return ls.reduce(function (a, l) { return a + (Number(l.amount) || 0) - (Number(l.concession) || 0); }, 0); };
+    function total() { return F.kids.reduce(function (a, k) { var L = lines(k); return a + sum(L.school) + sum(L.transport); }, 0); }
+    function draw() {
+      var T = total();
+      if (pays.length === 1 && !pays[0].typed) pays[0].amount = String(T);
+      var paid = pays.reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0);
+      var ruleNote = orderRule() ? '<div class="muted small">Oldest month first — ticking a month ticks the older ones too.</div>' : '';
+      $('#fam', v).innerHTML = '<div class="famgrid"><div class="grid" style="gap:14px">' + (F.kids.length < 2 ? '<div class="note small">Only one child is linked to this family. Link brothers and sisters on the student profile (Brothers &amp; sisters tab).</div>' : '') +
+        F.kids.map(function (k, n) {
+          var L = lines(k), sub = sum(L.school) + sum(L.transport), items = open(k);
+          var monthly = {}, single = [];
+          items.forEach(function (i) { if (i.single || i.extraId) single.push(i); else (monthly[(i.series === 'TRANSPORT' ? 'Bus: ' : '') + i.headName] = monthly[(i.series === 'TRANSPORT' ? 'Bus: ' : '') + i.headName] || []).push(i); });
+          return '<section class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b style="font-size:17px">' + esc(k.name) + '</b> <span class="muted small">' + esc(k.className + (k.section ? '-' + k.section : '')) + ' · Adm. ' + esc(k.admissionNo) + (k.status === 'upcoming' ? ' · for ' + esc(k.session) : '') + '</span></div><b style="font-size:18px">' + rs(sub) + '</b></div>' +
+            (k.error ? '<div class="note bad small">' + esc(k.error) + '</div>' : !items.length ? '<div class="note ok small" style="margin-top:8px">Nothing due for ' + esc(k.session) + '.</div>' :
+              ruleNote + Object.keys(monthly).map(function (h) { return '<div style="margin-top:10px"><div class="small" style="font-weight:700;margin-bottom:6px">' + esc(h) + '</div><div class="months">' + monthly[h].map(function (i) { var on = !!k.pick[key(i)]; return '<button data-k="' + n + '|' + esc(key(i)) + '" class="' + (on ? 'on' : '') + '" style="' + (i.overdue && !on ? 'border-color:#e8a9ab;background:#fff5f5' : '') + '">' + esc(i.month) + '<small>' + rs(i.balance) + '</small></button>'; }).join('') + '</div></div>'; }).join('') +
+              (single.length ? '<div style="margin-top:10px">' + single.map(function (i) { return '<label class="row small" style="gap:8px;color:var(--ink)"><input type="checkbox" data-k="' + n + '|' + esc(key(i)) + '" style="width:auto"' + (k.pick[key(i)] ? ' checked' : '') + '> ' + esc(i.headName) + ' — ' + rs(i.balance) + '</label>'; }).join('') + '</div>' : '') +
+              (k.fine ? '<div class="note small row" style="justify-content:space-between;margin-top:8px"><span>Late fine ' + rs(k.fine) + (k.fineOff ? ' — removed: ' + esc(k.fineOff) : '') + '</span><button class="btn small" data-fine="' + n + '">' + (k.fineOff ? 'Add back' : 'Remove') + '</button></div>' : '') +
+              (L.school.length || L.transport.length ? '<div class="grid g2" style="gap:8px;margin-top:10px">' + (L.school.length ? (series.SCHOOL || {}).mode === 'printed' ? '<div class="small muted">School receipt: number given automatically</div>' : '<label>School receipt no.<input data-no="' + n + '|s" value="' + esc(k.sNo) + '" inputmode="numeric"></label>' : '') + (L.transport.length ? (series.TRANSPORT || {}).mode === 'printed' ? '<div class="small muted">Transport receipt: automatic</div>' : '<label>Transport receipt no.<input data-no="' + n + '|t" value="' + esc(k.tNo) + '" inputmode="numeric"></label>' : '') + '</div>' : '')) +
+            '</section>';
+        }).join('') + '</div>' +
+        '<aside class="card grid" style="gap:12px;position:sticky;top:12px;align-self:start"><h2 style="margin:0">Payment</h2>' +
+        '<div class="grid g2" style="gap:8px"><label>Receipt date<input type="date" id="fdt" value="' + esc(date) + '"></label><label>Paid on <span class="muted">(if earlier)</span><input type="date" id="fpo" value="' + esc(paidOn) + '"></label></div>' +
+        F.kids.filter(function (k) { return sum(lines(k).school) + sum(lines(k).transport) > 0; }).map(function (k) { var L = lines(k); return '<div class="row small" style="justify-content:space-between"><span>' + esc(k.name) + '</span><b>' + rs(sum(L.school) + sum(L.transport)) + '</b></div>'; }).join('') +
+        '<div class="row" style="justify-content:space-between;border-top:1px dashed var(--line);padding-top:8px"><span>Total for all</span><b style="font-size:26px">' + rs(T) + '</b></div>' +
+        pays.map(function (x, i) { return '<div class="splitrow"><label>Mode<select data-pm="' + i + '">' + ['Cash', 'UPI', 'Card', 'Cheque', 'Bank'].map(function (m) { return '<option' + (x.mode === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label><label>₹<input type="number" data-pa="' + i + '" value="' + esc(x.amount) + '"></label><label>' + (x.mode === 'Cash' ? '&nbsp;' : 'Reference no.') + '<input data-pr="' + i + '" value="' + esc(x.ref) + '"' + (x.mode === 'Cash' ? ' disabled placeholder="—"' : '') + '></label>' + (pays.length > 1 ? '<button class="btn small" data-pd="' + i + '">✕</button>' : '<span></span>') + '</div>'; }).join('') +
+        '<button class="btn small" id="fpadd" style="justify-self:start">+ Paid in another way too</button>' +
+        (pays.some(function (x) { return x.mode !== 'Cash'; }) && accts.length ? '<label>Money went to<select id="fbank">' + E.opt(accts.map(function (b) { return [b.id, b.name]; }), bank) + '</select></label>' : '') +
+        (Math.abs(paid - T) > 0.004 && T > 0 ? '<div class="note bad small">The amounts add up to ' + rs(paid) + '; the total is ' + rs(T) + '.</div>' : '') +
+        '<div class="err" id="ferr"></div><button class="btn primary" id="fsave" style="padding:14px"' + (T > 0 ? '' : ' disabled') + '>Save — ' + F.kids.filter(function (k) { return sum(lines(k).school) + sum(lines(k).transport) > 0; }).length + ' receipt(s)</button><div class="muted small">A separate receipt is made for each child. If anything is wrong for one child, nothing is saved.</div></aside></div>';
+      wire();
+    }
+    function wire() {
+      $$('[data-k]', v).forEach(function (el) {
+        var fn = function () {
+          var p = el.getAttribute('data-k').split('|'), k = F.kids[+p[0]], kk = p.slice(1).join('|'), it = open(k).filter(function (i) { return key(i) === kk; })[0], on = !k.pick[kk];
+          if (on) k.pick[kk] = true; else delete k.pick[kk];
+          if (orderRule() && it && !it.extraId) {
+            var mi = MONTHS.indexOf(it.month);
+            open(k).forEach(function (i) { if (i.extraId || i.series !== it.series) return; var j = MONTHS.indexOf(i.month), older = j < mi || (j === mi && i.single && !it.single), newer = j > mi || (j === mi && !i.single && it.single); if (on && older) k.pick[key(i)] = true; if (!on && newer) delete k.pick[key(i)]; });
+          }
+          numbers(); draw();
+        };
+        if (el.tagName === 'INPUT') el.onchange = fn; else el.onclick = fn;
+      });
+      $$('[data-fine]', v).forEach(function (b) { b.onclick = function () { var k = F.kids[+b.getAttribute('data-fine')]; if (k.fineOff) { k.fineOff = ''; draw(); return; } E.ask('Remove the late fine — ' + k.name, E.fld('Reason (recorded with your name)', E.inp('r', ''), true), 'Remove').then(function (f) { if (f && f.r) { k.fineOff = f.r; draw(); } }); }; });
+      $$('[data-no]', v).forEach(function (el) { el.oninput = function () { var p = el.getAttribute('data-no').split('|'), k = F.kids[+p[0]]; if (p[1] === 's') { k.sNo = el.value; k.sNoTyped = true; } else { k.tNo = el.value; k.tNoTyped = true; } }; });
+      $$('[data-pm]', v).forEach(function (el) { el.onchange = function () { pays[+el.getAttribute('data-pm')].mode = el.value; draw(); }; });
+      $$('[data-pa]', v).forEach(function (el) { el.onchange = function () { var x = pays[+el.getAttribute('data-pa')]; x.amount = el.value; x.typed = true; draw(); }; });
+      $$('[data-pr]', v).forEach(function (el) { el.oninput = function () { pays[+el.getAttribute('data-pr')].ref = el.value; }; });
+      $$('[data-pd]', v).forEach(function (el) { el.onclick = function () { pays.splice(+el.getAttribute('data-pd'), 1); draw(); }; });
+      $('#fpadd', v).onclick = function () { pays.forEach(function (x) { x.typed = true; }); pays.push({ mode: 'UPI', amount: '', ref: '', typed: true }); draw(); };
+      var fb = $('#fbank', v); if (fb) fb.onchange = function () { bank = fb.value; };
+      $('#fdt', v).onchange = function () { date = this.value || E.today(); if (paidOn && paidOn > date) paidOn = ''; load(F.anyId); };
+      $('#fpo', v).onchange = function () { paidOn = this.value && this.value < date ? this.value : ''; load(F.anyId); };
+      $('#fsave', v).onclick = function () { save({}); };
+    }
+    function save(o) {
+      var err = $('#ferr', v), btn = $('#fsave', v); err.textContent = '';
+      var kids = [];
+      F.kids.forEach(function (k) {
+        var L = lines(k); if (!L.school.length && !L.transport.length) return;
+        var c = { studentId: k.id, session: k.session };
+        if (L.school.length) c.school = { no: k.sNo, lines: L.school.map(function (l) { return { headId: l.headId, months: l.months, amount: l.amount, concession: l.concession }; }) };
+        if (L.transport.length) c.transport = { no: k.tNo, lines: L.transport.map(function (l) { return { headId: l.headId, months: l.months, amount: l.amount, concession: l.concession }; }) };
+        if (k.fine && k.fineOff) c.fineWaiveReason = k.fineOff;
+        kids.push(c);
+      });
+      var p = { date: date, paidOn: paidOn || undefined, confirmGap: !!o.confirmGap, children: kids, payments: pays.filter(function (x) { return Number(x.amount) > 0; }).map(function (x) { return { mode: x.mode, amount: Number(x.amount), ref: x.ref, bankAccountId: x.mode !== 'Cash' ? bank : '' }; }) };
+      E.busy(btn, true, 'Saving…');
+      api('receipts.recordFamily', p).then(function (r) {
+        E.busy(btn, false);
+        if (!r.ok && r.code === 'confirm_gap') { E.confirmBox(r.error, 'Save and continue').then(function (y) { if (y) save({ confirmGap: true }); }); return; }
+        if (!r.ok) { err.textContent = r.error; return; }
+        var rc = r.data.receipts;
+        E.infoBox('Saved — ' + rc.length + ' receipt(s), ' + rs(r.data.total), '<div class="grid" style="gap:6px">' + rc.map(function (x) { return '<div class="note ok small">' + esc(x.name) + ' — ' + (x.series === 'SCHOOL' ? 'School' : 'Transport') + ' receipt no. <b>' + x.no + '</b> — ' + rs(x.amount) + '</div>'; }).join('') + '<button class="btn" id="fprint">Print all receipts</button></div>');
+        setTimeout(function () { var pb = document.getElementById('fprint'); if (pb) pb.onclick = function () { Promise.all(rc.map(function (x) { return E.call('receipts.print', { id: x.id }); })).then(E.printReceipts); }; }, 50);
+        pays = [{ mode: 'Cash', amount: '', ref: '' }]; F.kids.forEach(function (k) { k.pick = {}; k.fineOff = ''; k.sNoTyped = k.tNoTyped = false; });
+        S.boot.series.forEach(function (s) { var used = rc.filter(function (x) { return x.series === s.id; }).map(function (x) { return Number(x.no); }); if (used.length && s.mode !== 'printed') s.nextExpected = Math.max.apply(null, used) + 1; });
+        load(F.anyId);
+      });
+    }
+    shell();
   };
 })();

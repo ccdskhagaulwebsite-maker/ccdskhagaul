@@ -34,7 +34,7 @@
     E.call('reports.analysis', Q).then(function (d) {
       $('#aw', v).innerHTML = E.opt(d.wings, Q.wing); $('#aw', v).onchange = function () { Q.wing = this.value; VIEWS.analysis(v); };
       var k = d.kpi, t = function (lab, val, sub, cls) { return '<div class="tile ' + (cls || '') + '"><span class="muted">' + lab + '</span><b>' + val + '</b><span class="muted small">' + (sub || '') + '</span></div>'; };
-      var html = '<div class="tiles an6">' + t('Students', k.students, k.boysPct + '% boys') + t('Attendance (session)', pc(k.attendance)) + t('Pass % — ' + (d.term === 'T1' ? 'Term 1' : 'Term 2'), pc(k.pass), '', k.pass >= 90 ? 'g' : k.pass != null && k.pass < 75 ? 'r' : '') + t('Average score', pc(k.average)) + t('Fees collected', k.feesPct == null ? '—' : k.feesPct + '%', 'of demand till today · ' + lakh(k.collected)) + t('Syllabus done', pc(k.syllabus)) + '</div>' +
+      var html = '<div class="tiles an7">' + t('Students', k.students, k.boysPct + '% boys') + t('Attendance (session)', pc(k.attendance)) + t('Pass % — ' + (d.term === 'T1' ? 'Term 1' : 'Term 2'), pc(k.pass), '', k.pass >= 90 ? 'g' : k.pass != null && k.pass < 75 ? 'r' : '') + t('Average score', pc(k.average)) + t('Fees collected', k.feesPct == null ? '—' : k.feesPct + '%', 'of demand till today · ' + lakh(k.collected)) + (k.receivedAll != null ? t('Total received this year', lakh(k.receivedAll), 'all receipts, with late fines and advance') : '') + t('Syllabus done', pc(k.syllabus)) + '</div>' +
         '<div class="tiles an6">' + t('Staff attendance', pc(k.staffAttendance)) + t('Lesson plans on time', pc(k.plansOnTime)) + t('Children needing help', k.help, 'early-warning list', k.help ? 'r' : '') + t('Parent app users', pc(k.appFamilies), 'of families') + t('Requests closed in 2 days', pc(k.quickReplies), k.rating ? k.rating + ' ★ rating' : '') + t('Session', esc(d.session), esc((d.wings.filter(function (w) { return w[0] === d.wing; })[0] || [])[1] || '')) + '</div>' +
         '<div class="split" style="grid-template-columns:1.3fr 1fr;align-items:start"><section class="card"><h2>Class-wise result — average &amp; pass %</h2>' + (d.classes.length ? bars(d.classes, ['average', 'pass'], [COL.red, COL.yellow]) + legend([['Average %', COL.red], ['Pass %', COL.yellow]]) : '<p class="muted">No marks entered for this exam yet.</p>') + '</section>' +
         '<section class="card"><h2>Attendance by month</h2>' + (d.attendance.length ? lines(d.attendance.map(function (m) { return { label: MON(m.month), s: m.students, t: m.staff }; }), ['s', 't'], [COL.red, COL.blue], 60, 100, function (x) { return Math.round(x) + '%'; }) + legend([['Students', COL.red], ['Staff', COL.blue]]) : '<p class="muted">No attendance yet.</p>') + '</section></div>' +
@@ -126,4 +126,75 @@
       (o.wentWell ? '<p><b style="color:var(--green)">Went well:</b> ' + esc(o.wentWell) + '</p>' : '') + (o.improve ? '<p><b style="color:var(--red)">To improve:</b> ' + esc(o.improve) + '</p>' : '') +
       (o.reply ? '<div class="note small"><b>Teacher’s reply:</b> ' + esc(o.reply) + '</div>' : mine ? '<div class="row"><input data-rt="' + o.id + '" placeholder="Your reply (optional)" style="flex:1"><button class="btn small" data-rp="' + o.id + '">Reply</button></div>' : '<p class="muted small">No reply yet.</p>') + '</section>';
   }
+})();
+
+/* ================================================== My lists — report builder (30 Dec 2026)
+   Pick columns (student, parents, fees, extra fields), filters and order; see the list, Excel, print; save it to reuse. */
+(function () {
+  'use strict';
+  var E = window.ERP; if (!E) return;
+  var S = E.S, api = E.api, esc = E.esc, $ = E.$, $$ = E.$$, toast = E.toast, VIEWS = E.VIEWS;
+  VIEWS.mylists = function (v) {
+    var M = null, R = S.rbState || { columns: ['admissionNo', 'name', 'className', 'section', 'fatherName', 'fatherMobile'], filters: { status: 'active' }, sort: '', desc: false, id: '', name: '', shared: true };
+    S.rbState = R;
+    v.innerHTML = '<div class="muted">Loading…</div>';
+    api('rb.meta', {}).then(function (r) { if (!r.ok) { v.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; } M = r.data; draw(); });
+    var L = function () { return E.L(); };
+    function opt(list, cur, blank) { return E.opt(list, cur, blank); }
+    function draw() {
+      var groups = {}; M.columns.forEach(function (c) { (groups[c.group] = groups[c.group] || []).push(c); });
+      var lab = {}; M.columns.forEach(function (c) { lab[c.id] = c.label; });
+      var f = R.filters, xf = M.columns.filter(function (c) { return c.group === 'Extra fields'; });
+      v.innerHTML = E.page('Reports', 'My lists — make your own report', '<button class="btn" id="rbnew">New list</button>', 'Choose the columns, the filters and the order. Show it, take it to Excel or print it, and save it to use again (saved lists can be shared with all staff).') +
+        (M.lists.length ? '<section class="card"><h2>Saved lists</h2><div class="row" style="gap:8px;flex-wrap:wrap">' + M.lists.map(function (l) { return '<span class="chip' + (l.id === R.id ? ' on' : '') + '" style="display:inline-flex;gap:6px;align-items:center"><a href="#" data-open="' + esc(l.id) + '"><b>' + esc(l.name) + '</b></a><span class="muted small">' + esc(l.by) + (l.shared ? '' : ' · only me') + '</span>' + (l.mine || S.user.superAdmin ? '<a href="#" data-del="' + esc(l.id) + '" title="Delete" style="color:var(--red)">✕</a>' : '') + '</span>'; }).join('') + '</div></section>' : '') +
+        '<section class="card"><h2>1 · Columns <span class="muted small">(' + R.columns.length + ' chosen — the order you tick is the order shown)</span></h2>' +
+        Object.keys(groups).map(function (g) { return '<div style="margin-top:10px"><div class="small" style="font-weight:800;letter-spacing:.06em;color:var(--red)">' + esc(g.toUpperCase()) + '</div><div class="rbcols">' + groups[g].map(function (c) { var n = R.columns.indexOf(c.id); return '<label class="rbcol' + (n >= 0 ? ' on' : '') + '"><input type="checkbox" data-col="' + esc(c.id) + '"' + (n >= 0 ? ' checked' : '') + '>' + (n >= 0 ? '<b class="rbn">' + (n + 1) + '</b>' : '') + esc(c.label) + '</label>'; }).join('') + '</div></div>'; }).join('') +
+        (M.canFees ? '' : '<p class="muted small">Fee columns need access to fee reports.</p>') + '</section>' +
+        '<section class="card"><h2>2 · Who to include</h2><div class="grid g4" style="gap:10px">' +
+        E.fld('Students', '<select id="f_status">' + opt([['active', 'Active'], ['upcoming', 'Admitted for next session'], ['left', 'Left / TC'], ['all', 'Everyone']], f.status || 'active') + '</select>') +
+        E.fld('Class', '<select id="f_class" multiple size="4">' + L().classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + ((f.classIds || []).indexOf(c.id) >= 0 ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>') +
+        E.fld('Gender', '<select id="f_gender">' + opt([['Male', 'Boys'], ['Female', 'Girls']], f.gender, 'All') + '</select>') +
+        E.fld('Fee group (OLD / NEW)', '<select id="f_fg">' + opt(L().feeGroups.map(function (x) { return [x.id, x.name]; }), f.feeGroupId, 'All') + '</select>') +
+        E.fld('Category', '<select id="f_cat">' + opt(['General', 'SC', 'ST', 'OBC', 'Other'].map(function (x) { return [x, x]; }), f.category, 'All') + '</select>') +
+        E.fld('Religion', '<select id="f_rel">' + opt(['Christian', 'Hindu', 'Muslim', 'Sikh', 'Buddhist', 'Jain', 'Other'].map(function (x) { return [x, x]; }), f.religion, 'All') + '</select>') +
+        E.fld('House', '<select id="f_house">' + opt(L().houses.map(function (x) { return [x.id, x.name]; }), f.houseId, 'All') + '</select>') +
+        E.fld('Bus / van', '<select id="f_bus">' + opt([['yes', 'Uses the bus'], ['no', 'No bus']].concat(L().transportSlabs.map(function (x) { return [x.id, x.name]; })), f.bus, 'All') + '</select>') +
+        E.fld('Admitted from', '<input type="date" id="f_af" value="' + esc(f.admittedFrom || '') + '">') + E.fld('Admitted up to', '<input type="date" id="f_at" value="' + esc(f.admittedTo || '') + '">') +
+        (M.canFees ? E.fld('Fee due now at least (₹)', '<input type="number" id="f_due" value="' + esc(f.minDue || '') + '">') + '<label class="row" style="gap:8px;align-self:end"><input type="checkbox" id="f_late" style="width:auto"' + (f.lateOnly ? ' checked' : '') + '> Only those paying late</label>' : '') +
+        (xf.length ? E.fld('Extra field', '<select id="f_xf">' + opt(xf.map(function (c) { return [c.id.slice(2), c.label]; }), f.extraField, '—') + '</select>') + E.fld('…is', '<input id="f_xv" value="' + esc(f.extraValue || '') + '" placeholder="value, or (empty)">') : '') +
+        E.fld('Search', '<input id="f_q" value="' + esc(f.q || '') + '" placeholder="name, adm. no., mobile">') + '</div></section>' +
+        '<section class="card"><h2>3 · Order</h2><div class="row" style="gap:10px;flex-wrap:wrap"><select id="f_sort" style="max-width:280px">' + opt(R.columns.map(function (c) { return [c, lab[c] || c]; }), R.sort, 'Class, then name') + '</select><label class="row" style="gap:6px"><input type="checkbox" id="f_desc" style="width:auto"' + (R.desc ? ' checked' : '') + '> Biggest / latest first</label><span style="flex:1"></span>' +
+        '<button class="btn primary" id="rbrun">Show the list</button><button class="btn" id="rbsave">' + (R.id ? 'Save changes' : 'Save this list') + '</button></div></section><div id="rbout"></div>';
+      wire();
+    }
+    function read() {
+      var f = R.filters = {}, g = function (id) { var el = $('#' + id, v); return el ? el.value : ''; };
+      f.status = g('f_status'); f.classIds = Array.prototype.slice.call(($('#f_class', v) || { selectedOptions: [] }).selectedOptions).map(function (o) { return o.value; });
+      ['gender', 'feeGroupId', 'category', 'religion', 'houseId', 'bus', 'admittedFrom', 'admittedTo', 'minDue', 'extraField', 'extraValue', 'q'].forEach(function (k, i) { var id = ['f_gender', 'f_fg', 'f_cat', 'f_rel', 'f_house', 'f_bus', 'f_af', 'f_at', 'f_due', 'f_xf', 'f_xv', 'f_q'][i]; var val = g(id); if (val) f[k] = val; });
+      if ($('#f_late', v) && $('#f_late', v).checked) f.lateOnly = true;
+      R.sort = g('f_sort'); R.desc = !!($('#f_desc', v) && $('#f_desc', v).checked);
+    }
+    function wire() {
+      $$('[data-col]', v).forEach(function (c) { c.onchange = function () { read(); var id = c.getAttribute('data-col'), i = R.columns.indexOf(id); if (c.checked && i < 0) R.columns.push(id); if (!c.checked && i >= 0) R.columns.splice(i, 1); if (R.sort && R.columns.indexOf(R.sort) < 0) R.sort = ''; draw(); }; });
+      $$('[data-open]', v).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); var l = M.lists.filter(function (x) { return x.id === a.getAttribute('data-open'); })[0]; R = S.rbState = { columns: (l.config.columns || []).slice(), filters: l.config.filters || {}, sort: l.config.sort || '', desc: !!l.config.desc, id: l.id, name: l.name, shared: l.shared }; draw(); run(); }; });
+      $$('[data-del]', v).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); E.confirmBox('Delete this saved list?', 'Delete').then(function (y) { if (y) api('rb.delete', { id: a.getAttribute('data-del') }).then(function (r) { if (r.ok) { M.lists = r.data; if (R.id === a.getAttribute('data-del')) R.id = ''; draw(); } else toast(r.error); }); }); }; });
+      $('#rbnew', v).onclick = function () { R = S.rbState = { columns: ['admissionNo', 'name', 'className', 'section'], filters: { status: 'active' }, sort: '', desc: false, id: '', name: '', shared: true }; draw(); };
+      $('#rbrun', v).onclick = function () { read(); run(); };
+      $('#rbsave', v).onclick = function () { read(); E.ask(R.id ? 'Save changes to the list' : 'Save this list', E.fld('Name of the list', E.inp('name', R.name || '', 'placeholder="e.g. Bus students with dues"'), true) + '<label class="row" style="gap:8px;grid-column:1/-1"><input type="checkbox" name="shared" style="width:auto"' + (R.shared !== false ? ' checked' : '') + '> All staff who can see students can use it</label>', 'Save').then(function (fm) { if (!fm) return; api('rb.save', { id: R.id || undefined, name: fm.name, shared: !!fm.shared, config: { columns: R.columns, filters: R.filters, sort: R.sort, desc: R.desc } }).then(function (r) { if (!r.ok) { toast(r.error); return; } M.lists = r.data; var l = r.data.filter(function (x) { return x.name === fm.name.trim(); })[0]; if (l) { R.id = l.id; R.name = l.name; R.shared = l.shared; } toast('Saved'); draw(); }); }); };
+    }
+    function run() {
+      var out = $('#rbout', v); out.innerHTML = '<div class="card muted">Making the list…</div>';
+      api('rb.run', { columns: R.columns, filters: R.filters, sort: R.sort, desc: R.desc }).then(function (r) {
+        if (!r.ok) { out.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
+        var d = r.data, money = ['dueNow', 'lateFine', 'balance', 'paid', 'concession'];
+        var tot = {}; money.forEach(function (k) { if (d.columns.some(function (c) { return c.id === k; })) tot[k] = d.rows.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); });
+        out.innerHTML = '<section class="card tablebox"><div class="row noprint" style="justify-content:space-between;margin-bottom:8px"><b>' + d.count + ' student' + (d.count === 1 ? '' : 's') + (R.name ? ' — ' + esc(R.name) : '') + '</b><div class="row"><button class="btn small" id="rbxl">Excel</button><button class="btn small" id="rbpr">Print</button></div></div>' +
+          '<table id="rbtab"><thead><tr><th>#</th>' + d.columns.map(function (c) { return '<th' + (money.indexOf(c.id) >= 0 ? ' style="text-align:right"' : '') + '>' + esc(c.label) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          d.rows.map(function (x, i) { return '<tr><td class="muted">' + (i + 1) + '</td>' + d.columns.map(function (c) { var val = x[c.id]; return money.indexOf(c.id) >= 0 ? '<td style="text-align:right">' + (val === '' ? '' : E.rs(val)) + '</td>' : '<td>' + (c.id === 'name' ? '<a href="#/student?id=' + encodeURIComponent(x.id) + '"><b>' + esc(val) + '</b></a>' : esc(val)) + '</td>'; }).join('') + '</tr>'; }).join('') +
+          (Object.keys(tot).length ? '<tr style="border-top:2px solid var(--ink)"><td></td>' + d.columns.map(function (c) { return tot[c.id] !== undefined ? '<td style="text-align:right;font-weight:800">' + E.rs(tot[c.id]) + '</td>' : '<td></td>'; }).join('') + '</tr>' : '') + '</tbody></table>' + (d.rows.length ? '' : '<p class="muted">Nobody matches these filters.</p>') + '</section>';
+        $('#rbxl', out).onclick = function () { var textCols = []; d.columns.forEach(function (c, i) { if (/mobile|aadhaar|pen|apaar|admissionNo|Pincode/i.test(c.id)) textCols.push(i); }); E.xlsx((R.name || 'My list') + '.xlsx', 'List', d.columns.map(function (c) { return c.label; }), d.rows.map(function (x) { return d.columns.map(function (c) { return x[c.id]; }); }), textCols); };
+        $('#rbpr', out).onclick = function () { E.printDoc(R.name || 'List', '<h2 style="font:800 16px Montserrat,sans-serif;margin:0 0 4px">' + esc(R.name || 'Students list') + '</h2><div style="font-size:11px;color:#666;margin-bottom:8px">' + d.count + ' students · ' + E.d(E.today()) + '</div>' + $('#rbtab', out).outerHTML, 'table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #ddd;padding:4px 6px;text-align:left}th{background:#1A1414;color:#fff}a{color:inherit;text-decoration:none}', d.columns.length > 7); };
+      });
+    }
+  };
 })();
