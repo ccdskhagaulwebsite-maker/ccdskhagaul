@@ -33,20 +33,120 @@
   /* ---------- stock & assets ---------- */
   VIEWS.stock = function (v) {
     var tab = S.skTab || 'items';
-    v.innerHTML = E.page('School', tab === 'assets' ? 'Assets register' : 'Stock & store') + E.tabs([['items', 'Store items'], ['req', 'Requests'], ['reg', 'Stock register'], ['assets', 'Assets'], ['mine', 'Ask for items']], tab) + '<div id="kb"></div>';
-    E.onTabs(v, function (t) { S.skTab = t; VIEWS.stock(v); });
-    var b = $('#kb', v);
-    if (tab === 'items') E.call('stock.list', {}).then(function (d) {
+    E.call('stock.registers', {}).then(function (R) {
+      var regs = R.registers, reg = S.skReg || '', regName = function (id) { return (regs.filter(function (r) { return r.id === id; })[0] || {}).name || ''; };
+      var tabs = [['items', 'Items'], ['buy', 'Purchase bills'], ['reg', 'Stock register'], ['req', 'Requests'], ['assets', 'Assets'], ['mine', 'Ask for items']].concat(R.canEdit ? [['setup', 'Registers & in-charges']] : []);
+      if (!R.all) tabs = tabs.filter(function (t) { return ['buy', 'setup'].indexOf(t[0]) < 0; });
+      v.innerHTML = E.page('School', tab === 'assets' ? 'Assets register' : 'Stock registers', '', 'One register for each room. A purchase bill puts each item into its register, lasting items into Assets, and the bill into Accounts.') +
+        (['items', 'reg', 'buy'].indexOf(tab) >= 0 ? '<div class="chips" style="margin-bottom:10px"><button class="chip' + (!reg ? ' on' : '') + '" data-rg="">All registers</button>' + regs.map(function (r) { return '<button class="chip' + (reg === r.id ? ' on' : '') + '" data-rg="' + r.id + '">' + esc(r.name) + (r.low ? ' <b class="pill r" style="margin-left:4px">' + r.low + '</b>' : '') + (R.mine.indexOf(r.id) >= 0 ? ' ★' : '') + '</button>'; }).join('') + '</div>' : '') +
+        E.tabs(tabs, tab) + '<div id="kb"></div>';
+      E.onTabs(v, function (t) { S.skTab = t; VIEWS.stock(v); });
+      $$('[data-rg]', v).forEach(function (x) { x.onclick = function () { S.skReg = x.getAttribute('data-rg'); VIEWS.stock(v); }; });
+      var b = $('#kb', v);
+      if (tab === 'items') stockItems(v, b, R, reg, regName);
+      if (tab === 'buy') purchases(v, b, R, reg);
+      if (tab === 'setup') regSetup(v, b, R);
+      if (tab === 'reg') { b.innerHTML = '<section class="card row">' + E.fld('From', '<input type="date" id="rf">') + E.fld('To', '<input type="date" id="rt" value="' + E.today() + '">') + '<button class="btn" id="rg" style="align-self:flex-end">Show</button><button class="btn" style="align-self:flex-end" onclick="window.print()">Print</button></section><div id="rr"></div>';
+        var show = function () { E.call('stock.register', { from: $('#rf', b).value, to: $('#rt', b).value, registerId: reg }).then(function (d) {
+          $('#rr', b).innerHTML = '<section class="card"><h2 style="margin-top:0">' + esc(reg ? regName(reg) : 'All registers') + ' · ' + E.d(d.from) + ' – ' + E.d(d.to) + '</h2>' + E.table(['Item'].concat(reg ? [] : ['Register']).concat(['Unit', 'Opening', 'Received', 'Given out', 'Used', 'Broken', 'Moved', '+ / −', 'Closing', '₹ Bought']), d.rows.map(function (r) { return ['<b>' + esc(r.item) + '</b>'].concat(reg ? [] : [esc(r.register)]).concat([esc(r.unit), r.opening, r.received, r.issued, r.used, r.broken, r.moved, (r.plus ? '+' + r.plus : '') + (r.minus ? ' −' + r.minus : ''), '<b>' + r.closing + '</b>', E.rs(r.spent)]); }), { empty: 'No entries in these dates.' }) + '<p class="muted small">Bought in these dates: <b>' + E.rs(d.spent) + '</b></p></section>';
+        }).catch(function (r) { E.fail($('#rr', b), r); }); };
+        $('#rg', b).onclick = show; show(); }
+      stockOld(v, b, tab);
+    }).catch(function (r) { E.fail(v, r); });
+  };
+  function stockItems(v, b, R, reg, regName) {
+    var regs = R.registers, canCharge = !!(S.user.superAdmin || ['ad', 'of', 'fi'].indexOf(S.user.kind) >= 0);
+    E.call('stock.list', { registerId: reg }).then(function (d) {
       b.innerHTML = E.tiles([['Items', d.items.length], ['Low / finished', d.low, d.low ? 'r' : 'g'], ['Requests waiting', d.requests, d.requests ? 'y' : ''], d.value != null ? ['Stock value', E.rs(d.value)] : ['', '']].filter(function (t) { return t[0]; })) +
-        '<section class="card"><div class="row" style="justify-content:flex-end"><button class="btn primary" id="ni">+ Item</button></div>' + E.table(['Item', 'Category', 'In stock', 'Keep at least', 'Where', '₹ Value', ''], d.items.map(function (x) { return ['<b>' + esc(x.name) + '</b>', esc(x.category), '<b style="color:' + (x.low ? 'var(--red)' : 'inherit') + '">' + x.qty + ' ' + esc(x.unit) + '</b>', x.minQty, esc(x.place), x.value != null ? E.rs(x.value) : '', '<button class="btn small" data-m="in" data-i="' + x.id + '">Received</button> <button class="btn small" data-m="issue" data-i="' + x.id + '">Issue</button> <button class="btn small" data-m="adjust" data-i="' + x.id + '">Count</button>']; })) + '</section>';
-      $('#ni', b).onclick = function () { E.ask('New store item', E.fld('Name', E.inp('name')) + E.fld('Category', E.inp('category', 'Stationery')) + E.fld('Unit', E.inp('unit', 'pcs')) + E.fld('Keep at least', E.inp('minQty', '5')) + E.fld('Where kept', E.inp('place')) + E.fld('Opening stock', E.inp('opening', '0')) + E.fld('Rate ₹', E.inp('rate', '0')), 'Add').then(function (f) { if (f) E.call('stock.saveItem', f, null, 'Added').then(function () { VIEWS.stock(v); }); }); };
-      $$('[data-m]', b).forEach(function (x) { x.onclick = function () { var k = x.getAttribute('data-m'); E.ask({ in: 'Received', issue: 'Issue', adjust: 'Count correction (+ / −)' }[k], E.fld('Quantity', E.inp('qty')) + (k === 'in' ? E.fld('Rate ₹', E.inp('rate')) + E.fld('Supplier', E.inp('supplier')) + E.fld('Bill no.', E.inp('bill')) : k === 'issue' ? E.fld('Issued to (teacher / class / department)', E.inp('to')) : E.fld('Reason', E.inp('reason'))) + E.fld('Date', E.inp('date', E.today(), 'type="date"')), 'Save').then(function (f) { if (f) { f.itemId = x.getAttribute('data-i'); f.kind = k; E.call('stock.move', f, null, 'Saved').then(function () { VIEWS.stock(v); }); } }); }; });
+        '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">' + esc(reg ? regName(reg) : 'All registers') + '</h2><button class="btn primary" id="ni">+ Item</button></div>' +
+        E.table(['Item'].concat(reg ? [] : ['Register']).concat(['In stock', 'Keep at least', '₹ Value', '']), d.items.map(function (x) {
+          return ['<b>' + esc(x.name) + '</b>' + (String(x.lasting) === 'true' ? ' ' + E.pill('lasting', '') : '')].concat(reg ? [] : [esc(regName(x.registerId || 'sr_main'))]).concat(['<b style="color:' + (x.low ? 'var(--red)' : 'inherit') + '">' + x.qty + ' ' + esc(x.unit) + '</b>', x.minQty, x.value != null ? E.rs(x.value) : '',
+            '<select class="small" data-act="' + x.id + '" style="max-width:150px"><option value="">Record…</option><option value="in">Received</option><option value="issue">Given out</option><option value="use">Used up</option><option value="break">Broken / lost</option><option value="transfer">Move to another register</option><option value="adjust">Count correction</option></select>']);
+        }), { empty: 'No items yet. Use “+ Item”, or enter a purchase bill.' }) + '</section>';
+      $('#ni', b).onclick = function () { E.ask('New item', E.fld('Register', '<select name="registerId">' + E.opt(regs.map(function (r) { return [r.id, r.name]; }), reg || 'sr_main') + '</select>') + E.fld('Name', E.inp('name')) + E.fld('Unit', E.inp('unit', 'pcs')) + E.fld('Keep at least', E.inp('minQty', '0')) + E.fld('Opening stock', E.inp('opening', '0')) + E.fld('Rate ₹', E.inp('rate', '0')) + '<label class="row" style="gap:6px;color:var(--ink)"><input type="checkbox" name="lasting" style="width:auto"> Lasting item (equipment)</label>', 'Add').then(function (f) { if (f) E.call('stock.saveItem', f, null, 'Added').then(function () { VIEWS.stock(v); }); }); };
+      $$('[data-act]', b).forEach(function (sel) { sel.onchange = function () {
+        var k = sel.value, it = d.items.filter(function (y) { return y.id === sel.getAttribute('data-act'); })[0]; sel.value = ''; if (!k) return;
+        var title = { in: 'Received', issue: 'Given out', use: 'Used up', break: 'Broken / lost', transfer: 'Move to another register', adjust: 'Count correction (+ / −)' }[k] + ' — ' + it.name;
+        var f = E.fld('Quantity (' + it.unit + ')', E.inp('qty')) + E.fld('Date', E.inp('date', E.today(), 'type="date"'));
+        if (k === 'in') f += E.fld('Rate ₹', E.inp('rate')) + E.fld('Supplier', E.inp('supplier')) + E.fld('Bill no.', E.inp('bill'));
+        if (k === 'issue') f += E.fld('Given to (teacher / class / department)', E.inp('to'), true);
+        if (k === 'use' || k === 'adjust') f += E.fld(k === 'use' ? 'For (optional)' : 'Reason', E.inp('reason'), true);
+        if (k === 'break') f += E.fld('What happened', E.inp('reason'), true) + '<div style="grid-column:1/-1"><div class="muted small">Child responsible (optional)</div><div id="bkp"></div><input type="hidden" name="studentId"></div>' + (canCharge ? E.fld('Charge to the child\u2019s fees ₹ (0 = no charge)', E.inp('charge', '0')) : '');
+        if (k === 'transfer') f += E.fld('Move to', '<select name="toRegisterId">' + E.opt(regs.filter(function (r) { return r.id !== (it.registerId || 'sr_main'); }).map(function (r) { return [r.id, r.name]; }), '') + '</select>', true);
+        var p = E.ask(title, f, 'Save');
+        if (k === 'break') setTimeout(function () { var ms = document.querySelectorAll('.modal'), m = ms[ms.length - 1], box = m && m.querySelector('#bkp'); if (box) E.studentPicker(box, function (s) { m.querySelector('[name=studentId]').value = s.id; box.innerHTML = '<b>' + esc(s.name) + '</b> <span class="muted small">' + esc(s.className || '') + '</span>'; }, 'Name or admission no.', 'discipline.pick'); }, 60);
+        p.then(function (o) { if (!o) return; o.itemId = it.id; o.kind = k; E.call('stock.move', o, null, 'Saved').then(function () { VIEWS.stock(v); }); });
+      }; });
     }).catch(function (r) { E.fail(b, r); });
+  }
+  function purchases(v, b, R, reg) {
+    var regs = R.registers;
+    E.call('stock.purchases', { registerId: reg }).then(function (d) {
+      b.innerHTML = '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Purchase bills</h2><button class="btn primary" id="nb">+ New purchase bill</button></div>' +
+        E.table(['No.', 'Date', 'Shop', 'Bill no.', 'Items', '₹ Total', 'Paid', 'In Accounts', ''], d.rows.map(function (p) {
+          return ['<b>' + esc(p.no) + '</b>' + (p.status === 'cancelled' ? '<br>' + E.pill('Cancelled', 'r') : ''), E.d(p.date), esc(p.party), esc(p.billNo || ''),
+            '<div class="small">' + p.lines.map(function (l) { return esc(l.name) + ' × ' + l.qty + ' <span class="muted">→ ' + esc(l.registerName) + '</span>' + (l.lasting ? ' ' + E.pill('asset', '') : ''); }).join('<br>') + (p.assets.length ? '<div class="muted">Tags: ' + esc(p.assets.join(', ')) + '</div>' : '') + '</div>',
+            '<b>' + E.rs(p.total) + '</b>', p.payMode === 'payable' ? E.pill('To pay', 'y') : esc(p.payMode), '<div class="small">' + p.refs.map(function (x) { return esc(x.no) + ' · ' + esc(x.head) + ' ' + E.rs(x.amount); }).join('<br>') + '</div>',
+            S.user.superAdmin && p.status !== 'cancelled' ? '<button class="btn small" data-cx="' + p.id + '">Cancel</button>' : ''];
+        }), { empty: 'No purchase bills yet.' }) + '<p class="muted small">Total of these bills: <b>' + E.rs(d.total) + '</b></p></section>';
+      $('#nb', b).onclick = function () { purchaseForm(v, b, R, reg); };
+      $$('[data-cx]', b).forEach(function (x) { x.onclick = function () { E.ask('Cancel purchase bill', E.fld('Why', E.inp('reason'), true), 'Cancel bill').then(function (o) { if (o) E.call('stock.cancelPurchase', { id: x.getAttribute('data-cx'), reason: o.reason }, null, 'Cancelled').then(function () { VIEWS.stock(v); }); }); }; });
+    }).catch(function (r) { E.fail(b, r); });
+  }
+  function purchaseForm(v, b, R, reg) {
+    var regs = R.registers, banks = (E.L ? E.L().bankAccounts : (ERP.L ? ERP.L().bankAccounts : [])) || [];
+    E.call('stock.list', {}).then(function (all) {
+      var names = {}; all.items.forEach(function (x) { names[x.name] = x; });
+      var row = function () { return '<tr class="pbl"><td><input class="pn" list="pbitems" placeholder="Item name"></td><td><select class="pr">' + E.opt(regs.map(function (r) { return [r.id, r.name]; }), reg || 'sr_main') + '</select></td><td><input class="pu" value="pcs" style="width:70px"></td><td><input class="pq" type="number" min="0" step="any" style="width:80px"></td><td><input class="pt" type="number" min="0" step="any" style="width:100px"></td><td class="pa" style="text-align:right;font-weight:700">₹0</td><td style="text-align:center"><input type="checkbox" class="pl" style="width:auto"></td><td><input class="pw" type="date" style="width:140px" title="Warranty till (lasting items)"></td><td><button class="btn small" type="button" data-rm>✕</button></td></tr>'; };
+      b.innerHTML = '<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">New purchase bill</h2><button class="btn" id="pbk">← Back to bills</button></div>' +
+        '<div class="grid g4" style="gap:10px;margin-top:10px">' + E.fld('Shop / supplier', '<input id="pbp" list="pbparties">') + E.fld('Bill no.', '<input id="pbn">') + E.fld('Bill date', '<input id="pbd" type="date" value="' + E.today() + '">') + E.fld('Bill photo / PDF', '<input id="pbf" type="file" accept="image/*,application/pdf">') + '</div>' +
+        '<datalist id="pbitems">' + Object.keys(names).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+        '<div class="tablebox" style="margin-top:12px"><table><thead><tr><th>Item</th><th>Goes to register</th><th>Unit</th><th>Qty</th><th>Rate ₹</th><th style="text-align:right">Amount</th><th>Lasting<br><span class="muted small">(asset)</span></th><th>Warranty till</th><th></th></tr></thead><tbody id="pbb">' + row() + row() + row() + '</tbody></table></div>' +
+        '<button class="btn small" id="pba" type="button" style="margin-top:8px">+ Line</button>' +
+        '<div class="grid g4" style="gap:10px;margin-top:14px;align-items:end">' + E.fld('Discount ₹', '<input id="pbx" type="number" min="0" value="0">') + E.fld('Carriage / other ₹', '<input id="pbo" type="number" min="0" value="0">') + '<div><div class="muted small">Bill total</div><div id="pbt" class="big" style="font-size:28px">₹0</div></div><div></div>' +
+        E.fld('Paid how', '<select id="pbm"><option value="Cash">Paid in cash</option><option value="Bank">Paid from bank</option><option value="payable">To be paid later</option></select>') +
+        '<label id="pbbk" style="display:none">Bank account<select id="pbba">' + E.opt(banks.map(function (x) { return [x.id, x.name || x.bank || 'Bank']; }), '') + '</select></label><label id="pbrf" style="display:none">Cheque / transfer ref.<input id="pbr"></label><label id="pbdu" style="display:none">Pay by<input id="pbdd" type="date"></label></div>' +
+        '<p class="muted small">Each line goes into its register at once. Ticked lasting items also get asset tags in that room. Accounts get one entry for each head (lab, sports, cleaning…; lasting items under Equipment).</p>' +
+        '<div class="row" style="gap:8px"><button class="btn primary" id="pbs">Save purchase bill</button></div></section>';
+      var tb = $('#pbb', b);
+      var calc = function () { var sub = 0; $$('.pbl', tb).forEach(function (tr) { var a = (Number(tr.querySelector('.pq').value) || 0) * (Number(tr.querySelector('.pt').value) || 0); sub += a; tr.querySelector('.pa').textContent = E.rs(Math.round(a * 100) / 100); }); $('#pbt', b).textContent = E.rs(Math.round((sub - (Number($('#pbx', b).value) || 0) + (Number($('#pbo', b).value) || 0)) * 100) / 100); };
+      var wire = function (tr) {
+        tr.querySelectorAll('input').forEach(function (i) { i.oninput = calc; });
+        tr.querySelector('.pn').onchange = function () { var it = names[this.value]; if (it) { tr.querySelector('.pu').value = it.unit; tr.querySelector('.pr').value = it.registerId || 'sr_main'; if (String(it.lasting) === 'true') tr.querySelector('.pl').checked = true; } };
+        tr.querySelector('[data-rm]').onclick = function () { tr.remove(); calc(); };
+      };
+      $$('.pbl', tb).forEach(wire);
+      $('#pba', b).onclick = function () { tb.insertAdjacentHTML('beforeend', row()); wire(tb.lastElementChild); };
+      $('#pbx', b).oninput = calc; $('#pbo', b).oninput = calc;
+      $('#pbm', b).onchange = function () { var m = this.value; $('#pbbk', b).style.display = $('#pbrf', b).style.display = m === 'Bank' ? '' : 'none'; $('#pbdu', b).style.display = m === 'payable' ? '' : 'none'; };
+      $('#pbk', b).onclick = function () { VIEWS.stock(v); };
+      $('#pbs', b).onclick = function () {
+        var btn = this, lines = $$('.pbl', tb).map(function (tr) { var n = tr.querySelector('.pn').value.trim(), it = names[n]; return { itemId: it && (it.registerId || 'sr_main') === tr.querySelector('.pr').value ? it.id : '', name: n, unit: tr.querySelector('.pu').value.trim() || 'pcs', registerId: tr.querySelector('.pr').value, qty: tr.querySelector('.pq').value, rate: tr.querySelector('.pt').value, lasting: tr.querySelector('.pl').checked, warrantyTill: tr.querySelector('.pw').value }; }).filter(function (l) { return l.name && Number(l.qty) > 0; });
+        var send = function (bill) { E.call('stock.purchase', { party: $('#pbp', b).value, billNo: $('#pbn', b).value, date: $('#pbd', b).value, lines: lines, discount: $('#pbx', b).value, other: $('#pbo', b).value, payMode: $('#pbm', b).value, bankAccountId: $('#pbba', b).value, payRef: $('#pbr', b).value, dueDate: $('#pbdd', b).value, bill: bill }, btn, 'Purchase bill saved').then(function (p) { S.skTab = 'buy'; VIEWS.stock(v); E.toast(p.no + ' saved · ' + p.lines.length + ' items into stock' + (p.assets.length ? ' · ' + p.assets.length + ' asset tags' : '')); }); };
+        var fl = $('#pbf', b).files[0];
+        if (fl) { var rd = new FileReader(); rd.onload = function () { send(rd.result); }; rd.readAsDataURL(fl); } else send('');
+      };
+    });
+  }
+  function regSetup(v, b, R) {
+    b.innerHTML = '<section class="card">' + E.table(['Register', 'In-charges', 'Account head', 'Items', ''], R.registers.map(function (r) { return ['<b>' + esc(r.name) + '</b>', esc(r.inChargeNames.join(', ') || '—'), esc(r.headName), r.items, '<button class="btn small" data-er="' + r.id + '">Change</button>']; })) + '<div class="row" style="margin-top:10px"><button class="btn" id="nr">+ Register</button></div><p class="muted small">In-charges and the office can record in every register. Only the office, accounts and the Principal / VP enter purchase bills; only the Principal / VP cancel one.</p></section>';
+    var form = function (r) {
+      r = r || { name: '', head: 'misc_exp', inCharge: [] };
+      E.ask(r.id ? 'Change ' + r.name : 'New register', E.fld('Name', E.inp('name', r.name), true) + E.fld('Account head for purchases', '<select name="head">' + E.opt(R.heads, r.head) + '</select>', true) +
+        '<div style="grid-column:1/-1"><div class="muted small" style="margin-bottom:4px">In-charges</div><div style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px">' + R.staff.map(function (s) { return '<label class="row" style="gap:6px;color:var(--ink);padding:3px 0"><input type="checkbox" name="ic_' + s[0] + '" style="width:auto"' + (r.inCharge.indexOf(s[0]) >= 0 ? ' checked' : '') + '> ' + esc(s[1]) + '</label>'; }).join('') + '</div></div>', 'Save').then(function (o) {
+        if (!o) return; var ic = Object.keys(o).filter(function (k) { return k.indexOf('ic_') === 0 && o[k]; }).map(function (k) { return k.slice(3); });
+        E.call('stock.saveRegister', { id: r.id, name: o.name, head: o.head, inCharge: ic }, null, 'Saved').then(function () { VIEWS.stock(v); });
+      });
+    };
+    $$('[data-er]', b).forEach(function (x) { x.onclick = function () { form(R.registers.filter(function (r) { return r.id === x.getAttribute('data-er'); })[0]); }; });
+    $('#nr', b).onclick = function () { form(null); };
+  }
+  function stockOld(v, b, tab) {
     if (tab === 'req') E.call('stock.requests', {}).then(function (l) { b.innerHTML = '<section class="card">' + E.table(['No.', 'Item', 'Qty', 'Asked by', 'Purpose', 'In stock', 'Status', ''], l.map(function (r) { return [esc(r.no), esc(r.item), r.qty + ' ' + esc(r.unit), esc(r.byName), esc(r.purpose), r.inStock, E.pill(r.status, r.status === 'issued' ? 'g' : r.status === 'waiting' ? 'y' : 'r'), r.status === 'waiting' ? '<button class="btn small green" data-ok="' + r.id + '">Issue</button> <button class="btn small" data-no="' + r.id + '">Not given</button>' : '']; })) + '</section>';
       $$('[data-ok]', b).forEach(function (x) { x.onclick = function () { var r = l.filter(function (y) { return y.id === x.getAttribute('data-ok'); })[0]; E.call('stock.move', { itemId: r.itemId, kind: 'issue', qty: r.qty, to: r.byName, requestId: r.id }, x, 'Issued').then(function () { VIEWS.stock(v); }); }; });
       $$('[data-no]', b).forEach(function (x) { x.onclick = function () { E.call('stock.refuse', { id: x.getAttribute('data-no') }, x, 'Marked not given').then(function () { VIEWS.stock(v); }); }; });
     }).catch(function (r) { E.fail(b, r); });
-    if (tab === 'reg') { b.innerHTML = '<section class="card row">' + E.fld('From', '<input type="date" id="rf">') + E.fld('To', '<input type="date" id="rt" value="' + E.today() + '">') + '<button class="btn" id="rg" style="align-self:flex-end">Show</button></section><div id="rr"></div>'; var show = function () { E.call('stock.register', { from: $('#rf', b).value, to: $('#rt', b).value }).then(function (d) { var cols = ['Item', 'Unit', 'Opening', 'Received', 'Issued', '+', '−', 'Closing', '₹ Spent']; $('#rr', b).innerHTML = '<section class="card"><div class="row" style="justify-content:space-between"><h2>' + E.d(d.from) + ' – ' + E.d(d.to) + ' · spent ' + E.rs(d.spent) + '</h2><button class="btn" id="rx">Excel</button></div>' + E.table(cols, d.rows.map(function (r) { return [esc(r.item), esc(r.unit), r.opening, r.received, r.issued, r.plus, r.minus, '<b>' + r.closing + '</b>', E.rs(r.spent)]; })) + '<p class="muted small">Used the most: ' + d.topUsers.map(function (t) { return esc(t.who) + ' (' + E.rs(t.value) + ')'; }).join(', ') + '</p></section>'; $('#rx', b).onclick = function () { E.xlsx('Stock register', 'Stock', cols, d.rows.map(function (r) { return [r.item, r.unit, r.opening, r.received, r.issued, r.plus, r.minus, r.closing, r.spent]; })); }; }); }; $('#rg', b).onclick = show; show(); }
+    // stock register: handled above
     if (tab === 'mine') E.call('stock.myRequests', {}).then(function (l) { E.call('stock.list', {}).then(function (d) { b.innerHTML = '<section class="card"><div class="row"><select id="mi" style="max-width:280px">' + E.opt(d.items.map(function (x) { return [x.id, x.name + ' (' + x.unit + ')']; }), '') + '</select><input id="mq" placeholder="Qty" style="max-width:90px"><input id="mp" placeholder="For (class / purpose)" style="max-width:260px"><button class="btn primary" id="ma">Ask</button></div></section><section class="card">' + E.table(['No.', 'Item', 'Qty', 'Status'], l.map(function (r) { return [esc(r.no), esc(r.item), r.qty, E.pill(r.statusText, r.status === 'issued' ? 'g' : r.status === 'waiting' ? 'y' : 'r')]; })) + '</section>'; $('#ma', b).onclick = function () { E.call('stock.ask', { itemId: $('#mi', b).value, qty: $('#mq', b).value, purpose: $('#mp', b).value }, this, 'Request sent').then(function () { VIEWS.stock(v); }); }; }).catch(function () { b.innerHTML = '<div class="card muted">The store list is not open to you.</div>'; }); });
     if (tab === 'assets') assets(b);
   };

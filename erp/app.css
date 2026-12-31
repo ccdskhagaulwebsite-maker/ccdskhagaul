@@ -315,3 +315,4 @@ a.hcard:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(26,20,20,.1
 .mpick .mpbox{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.14);padding:10px;max-height:320px;overflow:auto}
 .mpick .mpi{display:flex;gap:8px;align-items:center;padding:6px 4px;color:var(--ink);font-weight:500;cursor:pointer}
 .mpick .mpi input{width:auto}
+.chips button.chip{cursor:pointer}.chips .chip.on{background:var(--red,#b3141b);color:#fff;border-color:var(--red,#b3141b)}.chips .chip.on .pill{background:#fff}
