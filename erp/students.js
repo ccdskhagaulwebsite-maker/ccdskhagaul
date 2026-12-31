@@ -21,17 +21,69 @@
     if (x.type === 'choice') return '<label>' + lab + '<select name="' + nm + '"' + dis + '>' + opt(String(x.options || '').split(',').map(function (o) { o = o.trim(); return [o, o]; }).filter(function (o) { return o[0]; }), val || '', '—') + '</select></label>';
     return '<label>' + lab + '<input name="' + nm + '"' + (x.type === 'date' ? ' type="date"' : x.type === 'number' ? ' type="number" step="any"' : x.type === 'mobile' ? ' inputmode="numeric" maxlength="10"' : '') + ' value="' + esc(val == null ? '' : val) + '"' + dis + '></label>';
   }
+  /** Passport crop used everywhere: 5:6, centre, 400 × 480 JPEG. */
+  function passport(file) {
+    return new Promise(function (ok, bad) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var W = 400, H = 480, r = W / H, sw = img.width, sh = img.height, cw = sw, ch = sh;
+        if (sw / sh > r) cw = sh * r; else ch = sw / r;
+        var c = document.createElement('canvas'); c.width = W; c.height = H;
+        c.getContext('2d').drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, W, H);
+        URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('not a photo')); };
+      img.src = url;
+    });
+  }
+  /** Photo day / first loading: pick many photos named by admission no. ("2931 - SHIVIKA RAJ.jpg"). */
+  function bulkPhotos() {
+    var m = E.modal('Upload many photos', '<p class="small muted">Choose the photos (you can select a whole class folder\'s photos at once). Each file name must <b>start with the admission number</b>, for example <b>2931 - SHIVIKA RAJ.jpg</b> or <b>2931.jpg</b>. Photos are cropped to passport size automatically.</p>' +
+      '<input type="file" id="bf" accept="image/*" multiple><label class="row" style="gap:8px;color:var(--ink);margin-top:8px"><input type="checkbox" id="brep" style="width:auto"> Replace photos students already have</label><div id="bres" style="margin-top:10px"></div>', [['go', 'Save photos', 'primary']], true);
+    var files = [], match = [];
+    var off = function () { m.close(); window.removeEventListener('hashchange', off); }; window.addEventListener('hashchange', off);
+    $('#bf', m).onchange = function () {
+      files = Array.prototype.slice.call(this.files || []);
+      if (!files.length) return;
+      $('#bres', m).innerHTML = '<p class="muted">Checking ' + files.length + ' file names…</p>';
+      api('students.photoMatch', { names: files.map(function (f) { return f.name; }) }).then(function (r) {
+        if (!r.ok) { $('#bres', m).textContent = r.error; return; }
+        match = r.data; show();
+      });
+    };
+    $('#brep', m).onchange = show;
+    function show() {
+      var rep = $('#brep', m).checked, ok = match.filter(function (x) { return x.found && (rep || !x.hasPhoto); }), have = match.filter(function (x) { return x.found && x.hasPhoto && !rep; }), no = match.filter(function (x) { return !x.found; });
+      $('#bres', m).innerHTML = E.tiles([['Will be saved', ok.length, ok.length ? 'g' : ''], ['Already have a photo', have.length], ['Not matched', no.length, no.length ? 'r' : '']]) +
+        (no.length ? '<details open style="margin-top:8px"><summary><b>Not matched — rename these files</b></summary>' + E.table(['File', 'Why'], no.map(function (x) { return [esc(x.name), esc(x.reason)]; })) + '</details>' : '') +
+        (ok.length ? '<details style="margin-top:8px"><summary>Will be saved (' + ok.length + ')</summary>' + E.table(['File', 'Student', 'Class'], ok.slice(0, 400).map(function (x) { return [esc(x.name), esc(x.adm + ' · ' + x.student), esc(x.className)]; })) + '</details>' : '');
+    }
+    m.on('go', function (btn) {
+      var rep = $('#brep', m).checked, todo = match.map(function (x, i) { return { x: x, f: files[i] }; }).filter(function (t) { return t.x.found && (rep || !t.x.hasPhoto); });
+      if (!todo.length) { m.err('Nothing to save — choose photos first.'); return; }
+      btn.disabled = true; var done = 0, failed = [];
+      (function next(i) {
+        if (i >= todo.length) { $('#bres', m).innerHTML = '<p><b>' + done + ' photo(s) saved.</b>' + (failed.length ? '</p><p style="color:var(--red)">Not saved: ' + failed.map(esc).join(', ') + '</p>' : '</p>'); btn.disabled = false; btn.textContent = 'Done'; m.on('go', function () { m.close(); }); return; }
+        $('#bres', m).innerHTML = '<p class="muted">Saving ' + (i + 1) + ' of ' + todo.length + ' — ' + esc(todo[i].x.student) + '…</p><div class="bar"><i style="width:' + Math.round(i * 100 / todo.length) + '%"></i></div>';
+        passport(todo[i].f).then(function (url) { return api('students.savePhoto', { studentId: todo[i].x.studentId, dataUrl: url }); })
+          .then(function (r) { if (r && r.ok) done++; else failed.push(todo[i].x.name); }, function () { failed.push(todo[i].x.name); })
+          .then(function () { next(i + 1); });
+      })(0);
+    });
+  }
+
   VIEWS.students = function (v) {
     var Q = S.stuQ || {};
     S.stuQ = Q;
     var edit = can('students', 'edit');
-    v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">School</div><h1>Students</h1></div><div class="row"><span class="chip" id="nx">Next admission no. …</span>' + (edit ? '<a class="btn primary" href="#/student-new">+ Add student</a>' : '') + '</div></section>' +
+    v.innerHTML = '<section class="row" style="justify-content:space-between"><div><div class="muted small">School</div><h1>Students</h1></div><div class="row"><span class="chip" id="nx">Next admission no. …</span>' + (edit ? '<button class="btn" id="bph">Upload many photos</button><a class="btn primary" href="#/student-new">+ Add student</a>' : '') + '</div></section>' +
       '<section class="card grid g4" style="gap:10px"><label>Show<select id="fst"><option value="active">Active students</option><option value="left">Inactive — left / TC</option></select></label><label>Class<select id="fc">' + opt(lk('classes'), Q.classId, 'Choose a class') + '</select></label><label>Section<select id="fs">' + opt(sections(Q.classId), Q.sectionId, 'All sections') + '</select></label>' +
       '<div id="lfx" class="grid g4" style="grid-column:1/-1;gap:10px;display:none"><label>Left from<input type="date" id="lf1"></label><label>Left up to<input type="date" id="lf2"></label><label>How they left<select id="lft"><option value="">All</option><option value="tc">TC issued</option><option value="tc_outside">TC given earlier / outside</option><option value="no_tc">Left without TC</option><option value="struck_off">Name struck off</option><option value="passed_out">Passed out</option><option value="cancelled">Admission cancelled</option><option value="other">Other</option></select></label><label>Name / adm. no. / mobile<input id="lfq"></label></div>' +
       '<label class="row" id="fiw" style="gap:8px;color:var(--ink);align-self:end"><input type="checkbox" id="fi" style="width:auto"' + (Q.incompleteOnly ? ' checked' : '') + '> Only incomplete profiles</label></section>' +
       (edit ? '<div class="row" id="tools" style="display:none"><button class="btn" id="auto">Auto-assign sections…</button><button class="btn" id="rolls">Renumber roll numbers</button></div>' : '') +
       '<div id="sl" class="muted">Choose a class to see its students, or search above (Ctrl K).</div>';
     api('students.nextAdmissionNo', {}).then(function (r) { if (r.ok) $('#nx', v).textContent = 'Next admission no. ' + r.data.next; });
+    if ($('#bph', v)) $('#bph', v).onclick = bulkPhotos;
     Q.session = E.viewState() === 'running' ? '' : E.viewSession();
     function read() { Q.classId = $('#fc', v).value; Q.sectionId = $('#fs', v).value; Q.incompleteOnly = $('#fi', v).checked; Q.lf1 = $('#lf1', v).value; Q.lf2 = $('#lf2', v).value; Q.lft = $('#lft', v).value; Q.lfq = $('#lfq', v).value.trim(); }
     $('#fst', v).value = Q.show || 'active';
@@ -354,18 +406,9 @@
       sq.oninput = function () { clearTimeout(t); t = setTimeout(function () { if (sq.value.trim().length < 2) return; api('students.search', { q: sq.value.trim() }).then(function (r) { if (!r.ok) return; $('#sr', tb).innerHTML = r.data.filter(function (x) { return x.id !== id; }).map(function (x) { return '<button class="btn small" style="justify-content:flex-start" data-ss="' + esc(x.id) + '">' + esc(x.admissionNo) + ' ' + esc(x.name) + ' · ' + esc(x.className) + '</button>'; }).join(''); $$('[data-ss]', tb).forEach(function (b) { b.onclick = function () { pick(r.data.filter(function (x) { return x.id === b.getAttribute('data-ss'); })[0]); }; }); }); }, 250); };
     }
     function photo(file) {
-      var img = new Image(), url = URL.createObjectURL(file);
-      img.onload = function () {
-        // passport shape 5:6, centre crop, 480 px tall, JPEG
-        var W = 400, H = 480, r = W / H, sw = img.width, sh = img.height, cw = sw, ch = sh;
-        if (sw / sh > r) cw = sh * r; else ch = sw / r;
-        var c = document.createElement('canvas'); c.width = W; c.height = H;
-        c.getContext('2d').drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, W, H);
-        URL.revokeObjectURL(url);
-        api('students.savePhoto', { studentId: id, dataUrl: c.toDataURL('image/jpeg', 0.85) }).then(function (res) { toast(res.ok ? 'Photo saved' : res.error); load(); });
-      };
-      img.onerror = function () { toast('That file is not a photo the ERP can read. Use JPG or PNG.'); };
-      img.src = url;
+      passport(file).then(function (url) {
+        api('students.savePhoto', { studentId: id, dataUrl: url }).then(function (res) { toast(res.ok ? 'Photo saved' : res.error); load(); });
+      }, function () { toast('That file is not a photo the ERP can read. Use JPG or PNG.'); });
     }
     load();
   };
