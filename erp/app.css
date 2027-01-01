@@ -370,3 +370,5 @@ a.k:hover{transform:translateY(-2px)}
 .tablebox th.sortable{cursor:pointer;user-select:none}.tablebox th.sortable:hover{color:var(--red)}.tablebox th[aria-sort=ascending]::after{content:' ▲';font-size:9px}.tablebox th[aria-sort=descending]::after{content:' ▼';font-size:9px}
 .modal .card,.modal>.card,.htip,dialog{background:#fff}
 .kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:700px){.kpis.k3{grid-template-columns:1fr}}
+
+.sheet.msgw td,.sheet.alr td{white-space:normal;overflow-wrap:break-word}.sheet.msgw td:nth-child(2),.sheet.alr td:nth-child(2){min-width:220px}.sheet.msgw td:first-child,.sheet.alr td:first-child{min-width:130px}
